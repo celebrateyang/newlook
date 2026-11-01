@@ -65,6 +65,36 @@ test("development-only Shanghai text flow: review, publish, offer and mutual agr
     await page.getByLabel("省份").selectOption("31");
     await expect(page.getByLabel("城市").locator('option[value="3101"]')).toHaveCount(1);
     const draft = { action: "save", expectedVersion: 0, idempotencyKey: crypto.randomUUID(), data: { title: "虚构测试剪发需求", description: "这是虚构测试需求，希望剪一款方便日常打理的短发，不需要真实服务。", region: { provinceCode: "31", cityCode: "3101", districtCode: "310104" }, services: ["cut"], currentLength: "齐肩", unacceptableChanges: "不染色", availability: [{ start, end: start + 3 * 3600_000 }], adjacentAllowed: false } };
+    if (process.env.E2E_REQUEST_PICKER === "1") {
+      const png = await (await import("sharp")).default({ create: { width: 8, height: 8, channels: 3, background: "#b69b83" } }).png().toBuffer();
+      for (const type of ["original", "reference"] as const) {
+        const signed = await page.request.post("/api/r2/upload-url", { data: { type, mimeType: "image/png", size: png.length } });
+        expect(signed.status()).toBe(200);
+        const { uploadUrl, key } = await signed.json() as { uploadUrl: string; key: string };
+        expect((await page.request.put(uploadUrl, { data: png, headers: { "Content-Type": "image/png" } })).ok()).toBeTruthy();
+        expect((await page.request.post("/api/uploads/complete", { data: { type, key, mimeType: "image/png", size: png.length, width: 8, height: 8 } })).status()).toBe(200);
+      }
+      await page.getByLabel("城市").selectOption("3101");
+      await page.locator("form select").nth(2).selectOption("310104");
+      await page.getByLabel("标题（5–60 字）").fill(draft.data.title);
+      await page.getByLabel("需求说明（20–1000 字）").fill(draft.data.description);
+      await page.getByLabel("当前大致长度").fill(draft.data.currentLength);
+      await page.getByLabel("不能接受的变化").fill(draft.data.unacceptableChanges);
+      await page.getByLabel("剪发", { exact: true }).check();
+      const beijing = (value: number) => new Date(value + 8 * 3600_000).toISOString().slice(0, 16);
+      await page.getByLabel("方便到店开始时间（北京时间）").fill(beijing(start));
+      await page.getByLabel("结束时间（北京时间）").fill(beijing(start + 3 * 3600_000));
+      await page.getByRole("button", { name: "保存并选择图片" }).click();
+      const card = page.locator("article").filter({ has: page.getByRole("heading", { name: draft.data.title }) });
+      await expect(card.locator("details")).toHaveAttribute("open", "");
+      await card.getByRole("button", { name: "添加现状照" }).click();
+      await expect(card.getByText("现状照片（私有）")).toBeVisible();
+      await card.getByRole("button", { name: "添加参考图" }).click();
+      await expect(card.getByText("目标图", { exact: true })).toBeVisible();
+      await expect(card.getByText(/现状照片仍需逐人授权/)).toBeVisible();
+      console.log("Draft automatically opened image selection and attached synthetic photos.");
+      return;
+    }
     expect((await page.request.post("/api/marketplace/requests", { headers: { Origin: "http://localhost:3000" }, data: draft })).status()).toBe(200);
     if (process.env.E2E_MARKETPLACE_PHOTO === "1") {
       // A one-pixel synthetic image; never use a real person or daily account.
