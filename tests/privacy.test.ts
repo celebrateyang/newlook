@@ -91,6 +91,43 @@ test("expired uncompleted uploads are removed while a saved result retains its s
   expect((await owner.query(api.privacy.summary, {})).uploads).toHaveLength(1);
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 });
+
+test("active request media protects a reference upload and explicit deletion revokes grants", async () => {
+  const { t, owner } = await setup();
+  const key = "references/user_user_owner/reference_marketplace.jpg";
+  await owner.mutation(api.privacy.registerObject, { key });
+  const uploadId = await owner.mutation(api.uploads.recordCompleted, { type: "reference", r2Key: key, mimeType: "image/jpeg", size: 100 });
+  const ids = await t.run(async ctx => {
+    const now = Date.now();
+    const requestId = await ctx.db.insert("hairRequests", { owner: "user_owner", title: "Test request", region: { provinceCode: "31", cityCode: "3101", districtCode: "310104" }, services: ["cut"], description: "A suitable description for testing", currentLength: "short", unacceptableChanges: "none", availability: [{ start: now + 86400_000, end: now + 90000_000 }], adjacentAllowed: false, status: "open", version: 1, expiresAt: now + 30 * 86400_000, createdAt: now, updatedAt: now });
+    const mediaId = await ctx.db.insert("requestMedia", { requestId, owner: "user_owner", uploadId, purpose: "target", active: true, createdAt: now, updatedAt: now });
+    const grantId = await ctx.db.insert("requestPhotoGrants", { requestId, mediaId, owner: "user_owner", stylist: "stylist", status: "granted", expiresAt: now + 30 * 86400_000, createdAt: now, updatedAt: now });
+    return { mediaId, grantId };
+  });
+  vi.advanceTimersByTime(MEDIA_RETENTION_MS + 1);
+  await t.mutation(internal.privacy.expire, {});
+  expect(await t.run(ctx => ctx.db.get(uploadId))).not.toBeNull();
+  expect((await owner.query(api.privacy.summary, {})).uploads.find(item => item.r2Key === key)?.reviewUntil).toBeUndefined();
+  await owner.mutation(api.privacy.erase, { scope: "upload", id: uploadId });
+  expect(await t.run(ctx => ctx.db.get(ids.mediaId))).toBeNull();
+  expect(await t.run(ctx => ctx.db.get(ids.grantId))).toBeNull();
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+});
+
+test("deleting a generated result removes its marketplace image reference and grants", async () => {
+  const { t, owner, generationId, resultId } = await setup();
+  const ids = await t.run(async ctx => {
+    const now = Date.now();
+    const requestId = await ctx.db.insert("hairRequests", { owner: "user_owner", title: "Test request", region: { provinceCode: "31", cityCode: "3101", districtCode: "310104" }, services: ["cut"], description: "A suitable description for testing", currentLength: "short", unacceptableChanges: "none", availability: [{ start: now + 86400_000, end: now + 90000_000 }], adjacentAllowed: false, status: "draft", version: 1, createdAt: now, updatedAt: now });
+    const mediaId = await ctx.db.insert("requestMedia", { requestId, owner: "user_owner", resultId, purpose: "target", active: true, createdAt: now, updatedAt: now });
+    const grantId = await ctx.db.insert("requestPhotoGrants", { requestId, mediaId, owner: "user_owner", stylist: "stylist", status: "granted", expiresAt: now + 86400_000, createdAt: now, updatedAt: now });
+    return { mediaId, grantId };
+  });
+  await owner.mutation(api.privacy.erase, { scope: "generation", id: generationId });
+  expect(await t.run(ctx => ctx.db.get(ids.mediaId))).toBeNull();
+  expect(await t.run(ctx => ctx.db.get(ids.grantId))).toBeNull();
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+});
 test("account deletion is idempotent and stale credentials cannot recreate deleted media", async () => {
   const { t, owner, generationId, key } = await setup();
   await owner.mutation(api.privacy.erase, { scope: "account" });
@@ -212,6 +249,25 @@ test("a saved result created during review prevents automatic source removal", a
   await t.mutation(internal.privacy.expire, {});
   expect((await owner.query(api.privacy.summary, {})).uploads.find(u => u.id === uploadId)).toMatchObject({ retentionReason: "saved_result" });
   expect((await owner.query(api.privacy.summary, {})).pendingFiles).toBe(0);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+});
+
+test("replacing a side result removes marketplace references before queuing the old image", async () => {
+  const { t, owner, userId, generationId } = await setup();
+  const now = Date.now(), sideKey = "uploads/user_user_owner/side_test.jpg";
+  const { oldId, mediaId, grantId } = await t.run(async ctx => {
+    const uploadId = await ctx.db.insert("uploads", { userId, type: "side", r2Key: sideKey, mimeType: "image/jpeg", size: 100, createdAt: now });
+    const oldId = await ctx.db.insert("generationResults", { generationId, r2Key: `generations/user_user_owner/gen_${generationId}_side_old.webp`, sideUploadId: uploadId, view: "side", selected: false, createdAt: now });
+    const requestId = await ctx.db.insert("hairRequests", { owner: "user_owner", title: "Test request", region: { provinceCode: "31", cityCode: "3101", districtCode: "310104" }, services: ["cut"], description: "A suitable description for testing", currentLength: "short", unacceptableChanges: "none", availability: [{ start: now + 86400_000, end: now + 90000_000 }], adjacentAllowed: false, status: "open", version: 1, expiresAt: now + 86400_000, createdAt: now, updatedAt: now });
+    const mediaId = await ctx.db.insert("requestMedia", { requestId, owner: "user_owner", resultId: oldId, purpose: "target", active: true, createdAt: now, updatedAt: now });
+    const grantId = await ctx.db.insert("requestPhotoGrants", { requestId, mediaId, owner: "user_owner", stylist: "stylist", status: "granted", expiresAt: now + 86400_000, createdAt: now, updatedAt: now });
+    return { oldId, mediaId, grantId };
+  });
+  await owner.mutation(api.generations.appendSideResult, { generationId, uploadKey: sideKey, r2Key: `generations/user_user_owner/gen_${generationId}_side_new.webp`, durationMs: 1 });
+  expect(await t.run(ctx => ctx.db.get(oldId))).toBeNull();
+  expect(await t.run(ctx => ctx.db.get(mediaId))).toBeNull();
+  expect(await t.run(ctx => ctx.db.get(grantId))).toBeNull();
+  expect((await owner.query(api.privacy.summary, {})).pendingFiles).toBe(1);
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 });
 

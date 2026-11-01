@@ -6,6 +6,12 @@ Official site: [newself.cc](https://newself.cc)
 
 Photo retention safeguards, deletion receipts, browser regression commands and development-only acceptance setup are documented in [P0 verification](docs/p0-verification.md). `pnpm verify` runs before the integrated Vercel deployment.
 
+## Shanghai development-only text test
+
+The pinned development Convex deployment can run a temporary marketplace test when `MARKETPLACE_DEV_TEXT_TEST=1` is set there. An additional `MARKETPLACE_DEV_PHOTO_TEST=1` enables fictional test images in Shanghai. It requires separate signed-in customer and reviewed stylist accounts. The customer creates and publishes a request at `/zh/requests`; the stylist enables test acceptance at `/zh/stylist/profile`, opens `/zh/stylist/workbench`, and submits an offer; the customer can confirm it and view a test booking. Use fictional information, images and contacts only; this does not create a real appointment or payment.
+
+Target images require explicit audience consent; current photos require a separate grant for each stylist and photo. Signed image links can remain usable for up to 60 seconds after revocation. Booking change, cancellation and mutual completion controls are available for testing; see the acceptance record for what has and has not been validated. The production marketplace gate remains closed. To stop the test, set `MARKETPLACE_DEV_TEXT_TEST` to `0` on the **development** Convex deployment; to disable only photos, set `MARKETPLACE_DEV_PHOTO_TEST` to `0`. Existing accounts and saved data are not erased by disabling it.
+
 ## Stylist recruitment
 
 `/zh/stylists` and `/en/stylists` introduce mainland China stylist recruitment. The navigation link is available to signed-out and signed-in visitors on mobile and desktop. Clerk sign-in and the matching Convex backend are required to save applications; visitors can read the recruitment page without signing in.

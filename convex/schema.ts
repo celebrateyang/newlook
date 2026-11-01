@@ -1,10 +1,12 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { savedSalonLocation } from "./salonLocationFields";
+import { marketplaceTables } from "./marketplaceSchema";
 
 const timestamp = { createdAt: v.number(), updatedAt: v.optional(v.number()) };
 
 export default defineSchema({
+  ...marketplaceTables,
   previewReviews: defineTable({ userId: v.id("users"), resultId: v.id("generationResults"), verdict: v.union(v.literal("usable"), v.literal("face_changed"), v.literal("hair_unrealistic")), ...timestamp }).index("by_result", ["resultId"]).index("by_user", ["userId"]),
   advisorSessions: defineTable({ rulesVersion: v.optional(v.string()), userId: v.id("users"), uploadId: v.id("uploads"), analysisJson: v.string(), preferencesJson: v.string(), locale: v.union(v.literal("en"), v.literal("zh")), model: v.string(), promptVersion: v.string(), ...timestamp }).index("by_upload", ["uploadId"]).index("by_user", ["userId"]),
   mediaObjects: defineTable({ clerkId: v.string(), r2Key: v.string(), expiresAt: v.number(), origin: v.optional(v.union(v.literal("registered"), v.literal("legacy"))), reviewUntil: v.optional(v.number()), retained: v.optional(v.boolean()), retentionReason: v.optional(v.string()), ...timestamp }).index("by_key", ["r2Key"]).index("by_owner", ["clerkId"]).index("by_expiry", ["expiresAt"]),

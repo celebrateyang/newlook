@@ -4,6 +4,7 @@ import { catalogDocument, hairstyleCatalog } from "./hairstyleCatalog";
 import { DAILY_GENERATION_LIMIT, quotaDay, readQuota, reserveGeneration } from "./generationQuota";
 import { paginationOptsValidator } from "convex/server";
 import { queueMediaDeletion } from "./privacy";
+import { removeRequestMedia } from "./marketplaceMediaHelpers";
 
 async function requireIdentity(ctx: { auth: { getUserIdentity(): Promise<{ subject: string } | null> } }) {
   const identity = await ctx.auth.getUserIdentity();
@@ -107,6 +108,7 @@ export const appendSideResult = mutation({
     if (!upload || upload.userId !== user._id || upload.type !== "side") throw new Error("Side upload not found");
     const existing = await ctx.db.query("generationResults").withIndex("by_generation", (q) => q.eq("generationId", args.generationId)).collect();
     for (const result of existing.filter((item) => item.view === "side")) {
+      for (const media of await ctx.db.query("requestMedia").withIndex("by_result", q => q.eq("resultId", result._id)).collect()) await removeRequestMedia(ctx, media._id);
       for (const share of await ctx.db.query("resultShares").withIndex("by_result", q => q.eq("generationResultId", result._id)).collect()) await ctx.db.patch(share._id, { active: false, updatedAt: Date.now() });
       for (const poll of await ctx.db.query("hairstylePolls").withIndex("by_user", q => q.eq("userId", user._id)).collect()) if (poll.resultIds.includes(result._id)) await ctx.db.patch(poll._id, { active: false, updatedAt: Date.now() });
       await queueMediaDeletion(ctx, user.clerkId, result.r2Key, "superseded_side");

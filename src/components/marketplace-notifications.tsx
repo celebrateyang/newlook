@@ -1,0 +1,22 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import Link from "@/components/localized-link";
+
+type Item = { _id: string; category: string; subjectType: string; subjectId: string; readAt?: number; createdAt: number };
+const labels: Record<string, [string, string]> = {
+  completion_reminder: ["服务完成确认等待你的回应", "Completion confirmation is awaiting your response"], booking_contact_changed: ["对方已更新联系方式", "The other participant updated their contact details"], request_expired: ["需求已过期", "Request expired"], offer_submitted: ["收到新的承接方案", "New service offer"], offer_withdrawn: ["承接方案已撤回", "Offer withdrawn"], offer_expired: ["承接方案已过期", "Offer expired"], offer_not_selected: ["需求已选择其他方案", "Another offer was selected"], booking_confirmed: ["服务订单已确认", "Booking confirmed"], booking_cancelled: ["服务订单已取消", "Booking cancelled"], booking_completed: ["双方已确认服务完成", "Both parties confirmed completion"], completion_requested: ["对方请求确认服务完成", "Completion confirmation requested"], completion_disputed: ["对方对完成提出异议", "Completion disputed"], change_proposed: ["收到订单变更提议", "Booking change proposed"], change_accepted: ["订单变更已同意", "Booking change accepted"], change_rejected: ["订单变更已拒绝", "Booking change rejected"], change_expired: ["订单变更已过期", "Booking change expired"], photo_requested: ["理发师申请查看现状照片", "A stylist requested a current photo"], photo_granted: ["顾客已授权查看现状照片", "Current photo access granted"], photo_revoked: ["现状照片授权已撤销", "Current photo access revoked"], request_image_withdrawn: ["订单图片已撤回", "Booking image withdrawn"], profile_review: ["接单资料审核已更新", "Profile review updated"], profile_suspended: ["接单资料已暂停", "Profile suspended"], booking_account_deleted: ["订单另一方账号已删除", "The other booking participant deleted their account"],
+};
+export function MarketplaceNotifications({ zh }: { zh: boolean }) {
+  const [items, setItems] = useState<Item[]>([]), [cursor, setCursor] = useState<string | null>(null), [done, setDone] = useState(true), [error, setError] = useState(false), [loading, setLoading] = useState(true);
+  const load = useCallback(async (next?: string) => {
+    const response = await fetch(`/api/marketplace/notifications${next ? `?cursor=${encodeURIComponent(next)}` : ""}`, { cache: "no-store" });
+    if (!response.ok) throw new Error();
+    const data = await response.json() as { page: Item[]; continueCursor: string; isDone: boolean };
+    setItems(old => next ? [...old, ...data.page] : data.page); setCursor(data.continueCursor); setDone(data.isDone); setLoading(false);
+  }, []);
+  useEffect(() => { void Promise.resolve().then(() => load()).catch(() => { setError(true); setLoading(false); }); }, [load]);
+  async function mark(id: string) { const r = await fetch("/api/marketplace/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); if (r.ok) setItems(old => old.map(item => item._id === id ? { ...item, readAt: Date.now() } : item)); else setError(true); }
+  if (loading) return <p role="status">{zh ? "正在加载通知…" : "Loading notifications…"}</p>;
+  if (error && !items.length) return <p role="alert">{zh ? "无法加载通知，请确认已登录后重试。" : "Cannot load notifications; sign in and retry."}</p>;
+  return <div className="space-y-4">{error && <p role="alert">{zh ? "操作失败，请重试。" : "Action failed; retry."}</p>}{!items.length && <p>{zh ? "暂无通知。" : "No notifications yet."}</p>}{items.map(item => <article key={item._id} className="space-y-2 rounded-xl border p-4"><p>{!item.readAt && <strong>{zh ? "未读 · " : "Unread · "}</strong>}{labels[item.category]?.[zh ? 0 : 1] ?? (zh ? "接单状态已更新" : "Marketplace status updated")}</p><p>{new Intl.DateTimeFormat(zh ? "zh-CN" : "en", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short" }).format(item.createdAt)}</p><div className="flex gap-4">{item.subjectType === "booking" ? <Link href={`/bookings/${item.subjectId}`} className="underline">{zh ? "查看订单" : "View booking"}</Link> : <><Link href="/requests" className="underline">{zh ? "我的需求" : "My requests"}</Link><Link href="/stylist/workbench" className="underline">{zh ? "理发师工作台" : "Stylist workbench"}</Link></>}{!item.readAt && <button onClick={() => void mark(item._id)} className="underline">{zh ? "标为已读" : "Mark read"}</button>}</div></article>)}{!done && cursor && <button className="underline" onClick={() => void load(cursor).catch(() => setError(true))}>{zh ? "加载更多" : "Load more"}</button>}</div>;
+}

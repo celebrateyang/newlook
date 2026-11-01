@@ -3,6 +3,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { MEDIA_AUDIT_RETENTION_MS, MEDIA_DELETE_GRACE_MS, MEDIA_RETENTION_MS, MEDIA_REVIEW_MS, mediaHash, ownsMedia, type DeletionReason } from "../shared/media";
+import { hasLiveRequestDependency, removeRequestMedia } from "./marketplaceMediaHelpers";
+import { eraseMarketplaceAccount } from "./marketplaceDeletion";
 
 const week = MEDIA_RETENTION_MS;
 
@@ -49,6 +51,7 @@ async function eraseGeneration(ctx: MutationCtx, clerkId: string, generationId: 
     await ctx.db.delete(poll._id);
   }
   for (const result of results) {
+    for (const media of await ctx.db.query("requestMedia").withIndex("by_result", q => q.eq("resultId", result._id)).collect()) await removeRequestMedia(ctx, media._id);
     for (const review of await ctx.db.query("previewReviews").withIndex("by_result", q => q.eq("resultId", result._id)).collect()) await ctx.db.delete(review._id);
     for (const share of await ctx.db.query("resultShares").withIndex("by_result", q => q.eq("generationResultId", result._id)).collect()) {
       for (const rating of await ctx.db.query("shareRatings").withIndex("by_share_voter", q => q.eq("shareId", share._id)).collect()) await ctx.db.delete(rating._id);
@@ -67,6 +70,7 @@ async function eraseGeneration(ctx: MutationCtx, clerkId: string, generationId: 
 async function eraseUpload(ctx: MutationCtx, clerkId: string, id: Id<"uploads">, reason: DeletionReason) {
   const upload = await ctx.db.get(id);
   if (!upload) return;
+  for (const media of await ctx.db.query("requestMedia").withIndex("by_upload", q => q.eq("uploadId", id)).collect()) await removeRequestMedia(ctx, media._id);
   for (const table of ["advisorSessions", "faceAnalyses", "hairAnalyses"] as const) for (const row of await ctx.db.query(table).withIndex("by_upload", q => q.eq("uploadId", id)).collect()) await ctx.db.delete(row._id);
   for (const row of await ctx.db.query("recommendations").withIndex("by_user_upload", q => q.eq("userId", upload.userId).eq("uploadId", id)).collect()) await ctx.db.delete(row._id);
   await queueMediaDeletion(ctx, clerkId, upload.r2Key, reason);
@@ -96,6 +100,7 @@ async function eraseOwned(ctx: MutationCtx, args: { scope: "upload" | "generatio
       const fields = { ...(args.receiptHash ? { receiptHash: args.receiptHash } : {}), ...(webhook ? { clerkStatus: "deleted" as const, clerkDeletedAt: Date.now() } : !marker?.clerkStatus ? { clerkStatus: "pending" as const } : {}) };
       if (marker) await ctx.db.patch(marker._id, fields);
       else await ctx.db.insert("deletedAccounts", { clerkId, ...fields, createdAt: Date.now() });
+      await eraseMarketplaceAccount(ctx, clerkId);
     }
     if (user) {
       let uploadId: Id<"uploads"> | undefined;
@@ -138,6 +143,18 @@ async function eraseOwned(ctx: MutationCtx, args: { scope: "upload" | "generatio
     } else if (args.scope === "upload" || args.scope === "generation") throw new Error("Resource not found");
     if (args.scope === "account") {
       for (const application of await ctx.db.query("stylistApplications").withIndex("by_clerk_id", q => q.eq("clerkId", clerkId)).collect()) await ctx.db.delete(application._id);
+      // Remove independent stylist profiles on either account deletion path.
+      for (const profile of await ctx.db.query("stylistProfiles").withIndex("by_owner", q => q.eq("owner", clerkId)).collect()) {
+        for (const revision of await ctx.db.query("stylistProfileVersions").withIndex("by_profile_version", q => q.eq("profileId", profile._id)).collect()) await ctx.db.delete(revision._id);
+        for (const event of await ctx.db.query("marketplaceEvents").withIndex("by_subject_created", q => q.eq("subjectType", "profile").eq("subjectId", profile._id)).collect()) await ctx.db.delete(event._id);
+        await ctx.db.delete(profile._id);
+      }
+      for (const notification of await ctx.db.query("notifications").withIndex("by_recipient_created", q => q.eq("recipient", clerkId)).collect()) await ctx.db.delete(notification._id);
+      for (const contact of await ctx.db.query("offerContacts").withIndex("by_owner", q => q.eq("owner", clerkId)).collect()) await ctx.db.delete(contact._id);
+      for (const quota of await ctx.db.query("marketplaceOfferQuotas").withIndex("by_stylist_day", q => q.eq("stylist", clerkId)).collect()) await ctx.db.delete(quota._id);
+      // Drop retry keys and detach audit attribution on either deletion path.
+      for (const operation of await ctx.db.query("marketplaceOperations").withIndex("by_actor_kind_key", q => q.eq("actor", clerkId)).collect()) await ctx.db.delete(operation._id);
+      for (const event of await ctx.db.query("marketplaceEvents").withIndex("by_actor", q => q.eq("actor", clerkId)).collect()) await ctx.db.patch(event._id, { actor: undefined, reason: undefined });
       for (const rating of await ctx.db.query("shareRatings").withIndex("by_voter", q => q.eq("voterId", clerkId)).collect()) {
         const share = await ctx.db.get(rating.shareId);
         if (share) await ctx.db.patch(share._id, { ratingCount: Math.max(0, share.ratingCount - 1), ratingTotal: Math.max(0, share.ratingTotal - rating.score) });
@@ -148,6 +165,9 @@ async function eraseOwned(ctx: MutationCtx, args: { scope: "upload" | "generatio
         if (poll) await ctx.db.patch(poll._id, { totals: poll.totals.map((value, i) => Math.max(0, value - (rating.scores[i] || 0))), counts: poll.counts.map((value, i) => Math.max(0, value - (rating.scores[i] ? 1 : 0))) });
         await ctx.db.delete(rating._id);
       }
+    }
+    if (args.scope === "media" || args.scope === "account") {
+      for (const asset of await ctx.db.query("portfolioAssets").withIndex("by_owner", q => q.eq("owner", clerkId)).collect()) await ctx.db.delete(asset._id);
     }
     if (args.scope === "media" || args.scope === "account") for (const object of await ctx.db.query("mediaObjects").withIndex("by_owner", q => q.eq("clerkId", clerkId)).collect()) await queueMediaDeletion(ctx, clerkId, object.r2Key, reason);
     await ctx.scheduler.runAfter(0, internal.mediaCleanup.drain, {});
@@ -221,9 +241,20 @@ export const expire = internalMutation({ args: {}, handler: async ctx => {
     }
     const upload = await ctx.db.query("uploads").withIndex("by_r2_key", q => q.eq("r2Key", object.r2Key)).unique();
     let live = false;
+    if (object.r2Key.startsWith("portfolios/")) {
+      const asset = await ctx.db.query("portfolioAssets").withIndex("by_key", q => q.eq("r2Key", object.r2Key)).unique();
+      if (asset?.active && asset.owner === object.clerkId) {
+        const profile = await ctx.db.query("stylistProfiles").withIndex("by_owner", q => q.eq("owner", object.clerkId)).unique();
+        for (const id of [profile?.draftVersionId, profile?.pendingVersionId, profile?.approvedVersionId]) {
+          const version = id ? await ctx.db.get(id) : null;
+          if (version?.portfolioIds.includes(asset._id)) { live = true; break; }
+        }
+      }
+    }
     if (upload) {
       const uses = [...await ctx.db.query("generations").withIndex("by_upload", q => q.eq("uploadId", upload._id)).collect(), ...await ctx.db.query("generations").withIndex("by_reference", q => q.eq("referenceUploadId", upload._id)).collect()];
       live = uses.some(g => g.status === "completed" || (g.status === "processing" && g.createdAt > Date.now() - 60 * 60 * 1000));
+      if (!live) for (const media of await ctx.db.query("requestMedia").withIndex("by_upload", q => q.eq("uploadId", upload._id)).collect()) if (await hasLiveRequestDependency(ctx, media)) { live = true; break; }
       if (upload.type === "side") {
         if (await ctx.db.query("generationResults").withIndex("by_side_upload", q => q.eq("sideUploadId", upload._id)).first()) live = true;
         // Old side previews did not record their source ID. Absence of a link is
@@ -244,7 +275,11 @@ export const expire = internalMutation({ args: {}, handler: async ctx => {
       await ctx.db.patch(object._id, { reviewUntil, retentionReason: "unused_grace", expiresAt: reviewUntil });
     } else if (object.reviewUntil <= Date.now()) {
       if (upload) await eraseUpload(ctx, object.clerkId, upload._id, "auto_expiry");
-      else await queueMediaDeletion(ctx, object.clerkId, object.r2Key, "auto_expiry");
+      else {
+        const asset = await ctx.db.query("portfolioAssets").withIndex("by_key", q => q.eq("r2Key", object.r2Key)).unique();
+        if (asset) await ctx.db.delete(asset._id);
+        await queueMediaDeletion(ctx, object.clerkId, object.r2Key, "auto_expiry");
+      }
     }
   }
   await ctx.scheduler.runAfter(0, internal.mediaCleanup.drain, {});

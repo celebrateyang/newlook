@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
 import { changeRegion, citiesForProvince, provinces, resolveRegion } from "../shared/regions";
+import { formatRegionCodes } from "../shared/regions/format-address";
+
+test("salon addresses resolve region codes without duplicate municipality or county names", () => {
+  expect(formatRegionCodes({ provinceCode: "31", cityCode: "3101", districtCode: "310104" })).toBe("上海市 徐汇区");
+  expect(formatRegionCodes({ provinceCode: "46", cityCode: "469001", districtCode: "469001" })).toBe("海南省 五指山市");
+  expect(formatRegionCodes({ provinceCode: "44", cityCode: "4419", districtCode: "441900003000" })).toBe("广东省 东莞市 东城街道");
+  expect(formatRegionCodes({ provinceCode: "31", cityCode: "3101", districtCode: "invalid" })).toBe("");
+});
 
 test("mainland dataset includes selectable regions for all 31 provinces", () => {
   expect(provinces).toHaveLength(31);

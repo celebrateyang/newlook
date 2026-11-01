@@ -10,7 +10,7 @@ import { ownedConvex } from "@/lib/convex/server";
 import { api } from "../../../../../convex/_generated/api";
 
 const requestSchema = z.object({
-  type: z.enum(["original", "reference", "side"]),
+  type: z.enum(["original", "reference", "side", "portfolio"]),
   mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
   size: z.number().int().positive().max(10 * 1024 * 1024),
 });
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   if (!body.success) return NextResponse.json({ error: "Invalid upload", details: body.error.flatten() }, { status: 400 });
 
   const env = r2Env();
-  const folder = body.data.type === "reference" ? "references" : "uploads";
+  const folder = body.data.type === "reference" ? "references" : body.data.type === "portfolio" ? "portfolios" : "uploads";
   const prefix = body.data.type;
   const key = `${folder}/user_${userId}/${prefix}_${randomUUID()}.${extensions[body.data.mimeType]}`;
   const convex = await ownedConvex();

@@ -103,6 +103,7 @@ export default async function TermsPage() {
         <p>
           The current service may offer free or limited-access features. If paid plans or credits are introduced, we will display the price, included features, billing and renewal terms, and applicable refund policy before purchase. We will not charge you without authorization.
         </p>
+        <p>For hairstyle service requests, the platform does not collect the service price, a deposit or commission. A stylist may charge for an in-person service; both parties agree on the price and settle it offline. Mutual agreement creates the service booking, while completion requires confirmation from both parties and is never automatic on timeout. AI previews are for discussion and do not guarantee an actual result.</p>
       </section>
 
       <section className="space-y-3">

@@ -1,9 +1,13 @@
-import { removeTestUser, state } from "./safety";
+import { removeTestUser, setTestAdmin, state } from "./safety";
 import { ConvexHttpClient } from "convex/browser";
 import { createHmac } from "node:crypto";
 import { api } from "../convex/_generated/api";
 export default async function teardown() {
   const data = await state();
+  if (data.temporaryAdminId) {
+    if (!/^[a-f0-9-]{36}$/.test(data.runId) || !data.users.some(user => user.id === data.temporaryAdminId && user.email === `newself-admin-${data.runId}+clerk_test@example.com`)) throw Error("Refusing to alter an unmarked administrator");
+    setTestAdmin(data.temporaryAdminId, false);
+  }
   for (const user of data.users) {
     await removeTestUser(user, data.runId);
     const secret = process.env.SHARING_SIGNING_SECRET;
