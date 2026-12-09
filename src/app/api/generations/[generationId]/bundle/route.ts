@@ -11,12 +11,13 @@ import { createR2Client } from "@/lib/r2/client";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ generationId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ generationId: string }> }) {
   const { generationId } = await params;
   const owned = await getOwnedGeneration(generationId);
   if (owned.status === 401) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   if (owned.status === 404) return NextResponse.json({ error: "Result not found" }, { status: 404 });
-  const guide = getAssessedSalonGuide(owned.data.hairstyle.slug, "en", owned.data.assessment);
+  const locale = new URL(request.url).searchParams.get("locale") === "zh" ? "zh" : "en";
+  const guide = getAssessedSalonGuide(owned.data.hairstyle.slug, locale, owned.data.assessment);
   if (!guide) return NextResponse.json({ error: "Guide is unavailable" }, { status: 404 });
   const r2 = createR2Client();
   const bucket = r2Env().R2_BUCKET_NAME;
@@ -25,7 +26,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ gen
     if (!object.Body) throw new Error("A result image is unavailable");
     return { name: `${result.view ?? "front"}-preview.jpg`, bytes: new Uint8Array(await convertPhotoToJpeg(await object.Body.transformToByteArray())) };
   }));
-  files.push({ name: "salon-guide.pdf", bytes: createSalonGuidePdf(owned.data.hairstyle.nameEn, guide) });
+  files.push({ name: "salon-guide.pdf", bytes: createSalonGuidePdf(locale === "zh" ? owned.data.hairstyle.nameZh : owned.data.hairstyle.nameEn, guide, locale) });
   const zip = createZip(files);
   return new Response(Buffer.from(zip), { headers: {
     "Content-Type": "application/zip",
