@@ -10,6 +10,7 @@ import { ownedConvex } from "@/lib/convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { advisorPreferencesSchema, defaultPreferences } from "../../../../shared/advisor";
 import { HAIR_ANALYSIS_PROMPT_VERSION } from "@/lib/ai/prompts/hair-analysis";
+import { quotaErrorResponse } from "@/lib/generations/quota";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -42,11 +43,14 @@ export async function POST(request: Request) {
     const bytes = await object.Body.transformToByteArray();
     const locale = await getLocale();
     if (object.ContentType !== upload.mimeType || bytes.length > 10 * 1024 * 1024) throw new Error("Invalid source photo");
+    await convex.mutation(api.advisor.reserveAnalysis, { key: body.data.key });
     attemptedKey = body.data.key;
     const analysis = await analyzeHairImage(bytes, body.data.mimeType, locale, body.data.preferences);
     const consultationId = await convex.mutation(api.advisor.save, { key: body.data.key, analysisJson: JSON.stringify(analysis), preferencesJson: JSON.stringify(body.data.preferences), locale, model: process.env.OPENAI_ANALYSIS_MODEL ?? "gpt-4.1-mini", promptVersion: HAIR_ANALYSIS_PROMPT_VERSION, durationMs: Date.now() - startedAt });
     return NextResponse.json({ analysis, consultationId, locale }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
+    const quotaResponse = quotaErrorResponse(error);
+    if (quotaResponse) return quotaResponse;
     if (client && attemptedKey) await client.mutation(api.advisor.recordFailure, { key: attemptedKey, model: process.env.OPENAI_ANALYSIS_MODEL ?? "gpt-4.1-mini", durationMs: Date.now() - startedAt }).catch(() => undefined);
     console.error("Hair analysis failed", error);
     const message = error instanceof Error ? error.message : "Analysis failed unexpectedly.";

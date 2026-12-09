@@ -1,6 +1,14 @@
 # newself Current Status
 
-Last updated: 2026-10-31
+Last updated: 2026-12-09
+
+## Free allowance, credit packs and WeChat Pay — 2026-12-09
+
+- Design: `docs/payments-v1-design.md`. Replaced 6 free generations per day with 3 one-time welcome credits plus 1 free generation per Beijing day; spending order is daily → welcome → purchased. Hair analysis is limited to 3 per day (failures count). Failed generations, including side views that fail before saving, refund the credit to its bucket; settled reservations cannot be refunded.
+- Convex: `creditBalances`, ledger `creditTransactions`, `orders` (both reserved tables were empty in production before the schema change), `generations.creditEntryId`, `generationQuotas.analysisUsed`. Account deletion removes balances and ledger, deletes unpaid orders and keeps paid orders without the user link.
+- WeChat Pay API v3 Native QR, ported from the freesavevideo integration: `/api/payments/wechat/native`, `/api/payments/wechat/notify`, `/api/payments/orders/[outTradeNo]?sync=1`. Credits are granted only by `payments.fulfill`, which requires an HMAC from the server (`SHARING_SIGNING_SECRET`) and is idempotent per order; amount or currency mismatches are recorded and not granted. Packs: ¥9.9/12, ¥19.9/30, ¥39.9/70; purchased credits last 365 days from the latest purchase.
+- Pricing page, quota notice, SEO copy, FAQ, Terms §8 and both privacy policies updated. `pnpm verify` passed (170 tests). The pricing page was checked locally without WeChat credentials (shows "coming soon").
+- Not yet verified: a real WeChat Pay order, scan, notification and order-query fallback. Needs the `WECHATPAY_*` variables in Vercel and the notify URL allowed for the merchant. Preview quality is still `high`; the daily free generation assumes medium previews after a quality comparison. Stripe, JSAPI (in-WeChat browser) and H5 payments are not implemented.
 
 ## First-touch acquisition — 2026-12-09
 

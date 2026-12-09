@@ -1,7 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { catalogDocument, hairstyleCatalog } from "./hairstyleCatalog";
-import { DAILY_GENERATION_LIMIT, quotaDay, readQuota, reserveGeneration } from "./generationQuota";
+import { emptyCredits, readCredits, refundReservation, reserveGeneration, settleReservation } from "./generationQuota";
 import { paginationOptsValidator } from "convex/server";
 import { queueMediaDeletion } from "./privacy";
 import { removeRequestMedia } from "./marketplaceMediaHelpers";
@@ -35,11 +35,13 @@ export const start = mutation({
       hairstyle = await ctx.db.get(hairstyle._id);
     }
     if (!hairstyle) throw new Error("Could not create hairstyle");
-    await reserveGeneration(ctx, user._id);
-    return await ctx.db.insert("generations", {
+    const creditEntryId = await reserveGeneration(ctx, user._id);
+    const generationId = await ctx.db.insert("generations", {
       userId: user._id, uploadId: upload._id, hairstyleId: hairstyle._id, advisorSessionId: args.advisorSessionId, provider: args.provider,
-      model: args.model, promptVersion: args.promptVersion, status: "processing", creditsUsed: 0, createdAt: Date.now(),
+      model: args.model, promptVersion: args.promptVersion, status: "processing", creditsUsed: 1, creditEntryId, createdAt: Date.now(),
     });
+    await ctx.db.patch(creditEntryId, { relatedGenerationId: generationId });
+    return generationId;
   },
 });
 
@@ -67,12 +69,14 @@ export const startReference = mutation({
       hairstyle = await ctx.db.get(hairstyleId);
     }
     if (!hairstyle) throw new Error("Could not create reference hairstyle");
-    await reserveGeneration(ctx, user._id);
-    return await ctx.db.insert("generations", {
+    const creditEntryId = await reserveGeneration(ctx, user._id);
+    const generationId = await ctx.db.insert("generations", {
       userId: user._id, uploadId: upload._id, hairstyleId: hairstyle._id, referenceUploadId: referenceUpload._id,
-      provider: args.provider, model: args.model, promptVersion: args.promptVersion, status: "processing", creditsUsed: 0,
+      provider: args.provider, model: args.model, promptVersion: args.promptVersion, status: "processing", creditsUsed: 1, creditEntryId,
       createdAt: Date.now(),
     });
+    await ctx.db.patch(creditEntryId, { relatedGenerationId: generationId });
+    return generationId;
   },
 });
 
@@ -91,12 +95,13 @@ export const complete = mutation({
       userId: generation.userId, generationId: args.generationId, provider: generation.provider, model: generation.model,
       taskType: args.taskType ?? "hair_try_on", durationMs: args.durationMs, status: "completed", providerRequestId: args.providerRequestId, createdAt,
     });
+    if (generation.creditEntryId) await settleReservation(ctx, generation.creditEntryId, user._id);
     await ctx.db.patch(args.generationId, { status: "completed", generationTimeMs: args.durationMs, updatedAt: createdAt });
   },
 });
 
 export const appendSideResult = mutation({
-  args: { generationId: v.id("generations"), uploadKey: v.string(), r2Key: v.string(), durationMs: v.number(), providerRequestId: v.optional(v.string()) },
+  args: { generationId: v.id("generations"), uploadKey: v.string(), r2Key: v.string(), creditEntryId: v.id("creditTransactions"), durationMs: v.number(), providerRequestId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const identity = await requireIdentity(ctx);
     const generation = await ctx.db.get(args.generationId);
@@ -106,6 +111,9 @@ export const appendSideResult = mutation({
     if (generation.status !== "completed" || !args.r2Key.startsWith(`generations/user_${user.clerkId}/gen_${generation._id}_side_`)) throw new Error("Invalid side result");
     const upload = await ctx.db.query("uploads").withIndex("by_r2_key", (q) => q.eq("r2Key", args.uploadKey)).unique();
     if (!upload || upload.userId !== user._id || upload.type !== "side") throw new Error("Side upload not found");
+    const reservation = await ctx.db.get(args.creditEntryId);
+    if (!reservation || reservation.relatedGenerationId !== generation._id) throw new Error("Credit reservation not found");
+    await settleReservation(ctx, args.creditEntryId, user._id);
     const existing = await ctx.db.query("generationResults").withIndex("by_generation", (q) => q.eq("generationId", args.generationId)).collect();
     for (const result of existing.filter((item) => item.view === "side")) {
       for (const media of await ctx.db.query("requestMedia").withIndex("by_result", q => q.eq("resultId", result._id)).collect()) await removeRequestMedia(ctx, media._id);
@@ -130,8 +138,8 @@ export const quotaMine = query({
   handler: async ctx => {
     const identity = await requireIdentity(ctx);
     const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).unique();
-    if (!user) return { limit: DAILY_GENERATION_LIMIT, used: 0, remaining: DAILY_GENERATION_LIMIT, resetAt: quotaDay().resetAt, timezone: "Asia/Shanghai" };
-    return readQuota(ctx, user._id);
+    if (!user) return emptyCredits();
+    return readCredits(ctx, user._id);
   },
 });
 
@@ -144,7 +152,20 @@ export const startSide = mutation({
     if (!generation || !user || user.clerkId !== identity.subject || generation.status !== "completed") throw new Error("Result not found");
     const upload = await ctx.db.query("uploads").withIndex("by_r2_key", q => q.eq("r2Key", args.uploadKey)).unique();
     if (!upload || upload.userId !== user._id || upload.type !== "side") throw new Error("Side upload not found");
-    await reserveGeneration(ctx, user._id);
+    const creditEntryId = await reserveGeneration(ctx, user._id);
+    await ctx.db.patch(creditEntryId, { relatedGenerationId: generation._id });
+    return creditEntryId;
+  },
+});
+
+/** Returns the credit of a side generation that failed before its result was saved. */
+export const refundSide = mutation({
+  args: { creditEntryId: v.id("creditTransactions") },
+  handler: async (ctx, args) => {
+    const identity = await requireIdentity(ctx);
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).unique();
+    if (!user) return false;
+    return await refundReservation(ctx, args.creditEntryId, user._id);
   },
 });
 
@@ -242,5 +263,6 @@ export const fail = mutation({
       taskType: args.taskType ?? "hair_try_on", durationMs: args.durationMs, status: "failed", createdAt: now,
     });
     await ctx.db.patch(args.generationId, { status: "failed", generationTimeMs: args.durationMs, errorCode: args.errorCode, updatedAt: now });
+    if (generation.creditEntryId) await refundReservation(ctx, generation.creditEntryId, user._id);
   },
 });

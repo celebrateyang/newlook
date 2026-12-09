@@ -23,3 +23,14 @@ test("saved assessments are bound to their owner's exact photo and survive resul
   expect(guide?.instructions[0].detail).toContain("up to 5 minutes");
   expect(await other.query(api.generations.getMine, { generationId })).toBeNull();
 });
+
+test("hair analysis is limited to three attempts per account per Beijing day", async () => {
+  const t = convexTest(schema, modules), owner = t.withIdentity({ subject: "owner" }), other = t.withIdentity({ subject: "other" });
+  await t.run(async ctx => { for (const clerkId of ["owner", "other"]) { const userId = await ctx.db.insert("users", { clerkId, locale: "en", credits: 0, createdAt: Date.now() }); await ctx.db.insert("uploads", { userId, type: "original", r2Key: `${clerkId}-key`, mimeType: "image/jpeg", size: 100, createdAt: Date.now() }); } });
+  await expect(other.mutation(api.advisor.reserveAnalysis, { key: "owner-key" })).rejects.toThrow("Upload not found");
+  for (let i = 0; i < 3; i++) await owner.mutation(api.advisor.reserveAnalysis, { key: "owner-key" });
+  await expect(owner.mutation(api.advisor.reserveAnalysis, { key: "owner-key" })).rejects.toThrow("DAILY_ANALYSIS_LIMIT");
+  await other.mutation(api.advisor.reserveAnalysis, { key: "other-key" });
+  // Analysis does not spend generation credits.
+  expect(await owner.query(api.generations.quotaMine, {})).toMatchObject({ remaining: 4 });
+});

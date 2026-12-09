@@ -49,7 +49,7 @@ The marketing site can render before credentials are configured. Authentication,
 2. Run `pnpm convex dev` to create/link the Convex project and deploy `convex/schema.ts`.
 3. Create the private R2 bucket named `newlook`, allow browser PUT requests from the app origin, and add its S3 credentials.
 4. Add `OPENAI_API_KEY` for the initial GPT Image integration.
-5. Choose a payment provider later; checkout and webhook handling are intentionally deferred.
+5. WeChat Pay (Native QR) sells one-time credit packs; set the `WECHATPAY_*` variables from `.env.example` and register `https://<domain>/api/payments/wechat/notify` as the notify URL. Stripe comes later. See `docs/payments-v1-design.md`.
 
 Never prefix AI, R2, Clerk secret, or payment credentials with `NEXT_PUBLIC_`.
 

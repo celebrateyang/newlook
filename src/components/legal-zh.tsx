@@ -22,7 +22,7 @@ const privacy = [
     "按照 OpenAI 当前的 API 数据控制政策，除非账户持有人明确选择加入，API 数据默认不用于训练 OpenAI 模型。OpenAI 可能根据其政策和法律义务，在有限期限内保留滥用监控数据。"
   ]],
   ["5. 服务提供商与信息披露", [
-    "我们使用 Clerk 提供身份验证和账户会话；在你选择 Google 登录时使用 Google；使用 Convex 保存应用数据和生成记录；使用 Cloudflare R2 私密存储图片；使用 OpenAI 提供 AI 分析和发型生成；使用 Vercel 提供托管和运行日志。",
+    "我们使用 Clerk 提供身份验证和账户会话；在你选择 Google 登录时使用 Google；使用 Convex 保存应用数据和生成记录；使用 Cloudflare R2 私密存储图片；使用 OpenAI 提供 AI 分析和发型生成；使用 Vercel 提供托管和运行日志；购买次数包时使用微信支付处理付款，我们只保存订单号、商品、金额、支付状态和微信交易号，不接触你的银行卡信息；账号删除后，已支付订单记录会解除与账号的关联后保留，用于对账、退款和法定义务。",
     "这些提供商为向我们提供服务而处理信息。我们也可能在法律要求、保护用户或服务，或涉及合并、融资、收购或资产转让且有适当保障的情况下披露信息。我们不出售个人信息，也不为跨情境行为广告共享个人信息。"
   ]],
   ["6. 存储与安全", [
@@ -83,8 +83,9 @@ const terms = [
   ["7. 第三方服务", [
     "newself 依赖 Clerk、Google、Convex、Cloudflare、OpenAI 和 Vercel 等提供商。他们的服务可能适用独立条款，也可能发生我们无法控制的变更或中断。Google 登录还适用 Google 的相关条款与隐私政策。"
   ]],
-  ["8. 费用与未来付费功能", [
-    "当前服务可能提供免费或有限访问的功能。若以后推出付费方案或积分，我们会在购买前展示价格、包含的功能、计费和续订条款及适用退款政策。未经授权，我们不会向你收费。",
+  ["8. 费用、次数与退款", [
+    "新账号可获得赠送生成次数和每日免费次数，具体以价格页为准。你可以购买一次性次数包，每次试发型、参考图换发型或侧面生成使用 1 次。没有订阅，不会自动续费。价格在购买前展示，只有你在支付服务商（目前为微信支付）确认付款后才会扣款。",
+    "购买的次数自最近一次购买起 365 天内有效；赠送次数除另有说明外不过期。生成失败所用的次数会自动退回。次数不具有现金价值，不可转让，只归属购买它的账号。未使用的次数包可在购买后 7 天内用账号邮箱联系 hello@newself.cc 申请全额退款；已使用过的次数包不予退款，法律另有规定的除外。账号删除后，支付记录仍会为对账、退款和法定义务保留。",
     "发型需求接单功能中，平台不收取服务款、订金或佣金。理发师的线下服务可以收费，由双方在确认方案中约定并线下结算。双方确认方案形成服务订单；订单需要双方确认服务结束才标记为完成，不会因超时自动完成。AI 效果图仅供沟通，不保证实际效果。"
   ]],
   ["9. 暂停与终止", [
@@ -107,7 +108,7 @@ const terms = [
 
 export function ChineseLegalContent({ kind }: { kind: "privacy" | "terms" }) {
   return <>
-    <p className="text-sm font-semibold text-ink/45">生效日期：{kind === "privacy" ? "2026 年 10 月 27 日" : "2026 年 9 月 30 日"}</p>
+    <p className="text-sm font-semibold text-ink/45">生效日期：2026 年 12 月 9 日</p>
     <p>{kind === "privacy" ? "本隐私政策说明你使用 newself.cc 及其 AI 发型顾问功能时，newself（下称“我们”）如何收集、使用、共享和保护信息。" : "本服务条款（下称“条款”）适用于你使用 newself.cc 及 newself AI 发型顾问服务。创建账户或使用 newself，即表示你同意本条款及我们的隐私政策。"}</p>
     {(kind === "privacy" ? privacy : terms).map(([heading, paragraphs]) => <section key={heading} className="space-y-3"><h2 className="font-display text-2xl font-bold tracking-tight text-ink">{heading}</h2>{paragraphs.map(text => <p key={text}>{text}</p>)}</section>)}
   </>;

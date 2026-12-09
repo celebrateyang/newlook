@@ -32,6 +32,7 @@ import type * as marketplaceSafety from "../marketplaceSafety.js";
 import type * as marketplaceSchema from "../marketplaceSchema.js";
 import type * as marketplaceTest from "../marketplaceTest.js";
 import type * as mediaCleanup from "../mediaCleanup.js";
+import type * as payments from "../payments.js";
 import type * as polls from "../polls.js";
 import type * as privacy from "../privacy.js";
 import type * as quality from "../quality.js";
@@ -74,6 +75,7 @@ declare const fullApi: ApiFromModules<{
   marketplaceSchema: typeof marketplaceSchema;
   marketplaceTest: typeof marketplaceTest;
   mediaCleanup: typeof mediaCleanup;
+  payments: typeof payments;
   polls: typeof polls;
   privacy: typeof privacy;
   quality: typeof quality;

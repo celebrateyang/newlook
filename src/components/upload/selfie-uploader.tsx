@@ -396,7 +396,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     {mode === "recommend" && analysis && <AnalysisResult analysis={analysis} preferences={preferences} generatingStyle={generatingStyle} selectedStyle={generatedResult?.styleSlug} onGenerate={generate} />}
     {mode === "browse" && uploadedKey && !busy && <BrowseCatalog generatingStyle={generatingStyle} selectedStyle={generatedResult?.styleSlug} onGenerate={generate} />}
     {mode === "reference" && uploadedKey && !busy && <ReferenceTransferPanel preview={referencePreview} copyHairColor={copyHairColor} busy={referenceBusy} status={referenceStatus} onChoose={() => referenceInputRef.current?.click()} onDrop={chooseReference} onCopyHairColor={setCopyHairColor} onGenerate={generateReference} />}
-    <div className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-ink/45"><span className="inline-flex items-center gap-1.5"><LockKeyhole className="size-3.5" /> {" "}{t("Private by default")}</span><span className="inline-flex items-center gap-1.5"><Camera className="size-3.5" /> {t("One selfie is enough")}</span><span>{t("6 free generations daily")}</span></div>
+    <div className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-ink/45"><span className="inline-flex items-center gap-1.5"><LockKeyhole className="size-3.5" /> {" "}{t("Private by default")}</span><span className="inline-flex items-center gap-1.5"><Camera className="size-3.5" /> {t("One selfie is enough")}</span><span>{t("3 free generations, then 1 daily")}</span></div>
   </section>;
 }
 

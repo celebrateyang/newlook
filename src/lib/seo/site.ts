@@ -8,18 +8,18 @@ export const SITE_URL = "https://newself.cc";
 export const PUBLIC_PATHS = ["", "/about", "/pricing", "/stylists", "/privacy", "/terms", ...HAIRSTYLE_TOPICS.map(topic => `/hairstyles/${topic.slug}`)] as const;
 
 const englishPages: Record<string, { title: string; description: string }> = {
-  "": { title: "AI Hairstyle Advisor & Virtual Hair Try-On", description: "Explore haircuts on your photo, get recommendations informed by your preferences, and take a discussion guide to your stylist. Free early access: up to 6 generation attempts daily." },
+  "": { title: "AI Hairstyle Advisor & Virtual Hair Try-On", description: "Explore haircuts on your photo, get recommendations informed by your preferences, and take a discussion guide to your stylist. Start free with 3 generations, plus 1 free generation daily." },
   "/about": { title: "About newself: From Hair Inspiration to Salon Discussion", description: "How newself combines photo-based hair advice, visual try-on and practical discussion guides, with clear limits on what an AI preview can establish." },
-  "/pricing": { title: "Free Early Access & Daily Hairstyle Quota", description: "Up to 6 hairstyle generation attempts per signed-in account daily. Failed attempts count. No checkout or membership plans during early access." },
+  "/pricing": { title: "Pricing: Free Tries & Hairstyle Credit Packs", description: "3 free generations for new accounts plus 1 free generation daily. One-time credit packs from ¥9.9 with WeChat Pay. No subscription; failed generations are refunded." },
   "/stylists": { title: "Join newself: Mainland China Stylist Recruitment", description: "Submit a private stylist application. Recruitment only; public profiles, matching, appointments and orders are not available yet." },
   "/privacy": { title: "Privacy: Photos, Results & Deletion", description: "How newself handles photos, AI processing, saved results, optional sharing and data deletion." },
   "/terms": { title: "Terms of Service: AI Hairstyle Advice", description: "Usage rules, image permissions, AI preview limitations and responsibilities when using newself." },
 };
 
 const chinesePages: Record<string, { title: string; description: string }> = {
-  "": { title: "AI 发型设计与换发型：上传照片试发型", description: "newself AI 发型顾问：上传自拍，分析脸型与当前头发条件，获取发型推荐、换发型效果图和理发师沟通指南。支持参考图换发型，早期体验每个登录账号每天最多 6 次生成，剪发前先看效果。" },
+  "": { title: "AI 发型设计与换发型：上传照片试发型", description: "newself AI 发型顾问：上传自拍，分析脸型与当前头发条件，获取发型推荐、换发型效果图和理发师沟通指南。支持参考图换发型，新账号赠送 3 次生成、每天再送 1 次，剪发前先看效果。" },
   "/about": { title: "关于 newself：从 AI 发型推荐到理发师沟通", description: "了解 newself AI 发型顾问如何结合脸型与头发分析、发型预览和理发师沟通指南，帮助你从喜欢的发型走向适合自己的剪发方案。" },
-  "/pricing": { title: "免费体验与每日额度：AI 换发型", description: "newself 早期体验免费：每个登录账号每天最多发起 6 次发型生成，试发型、参考图换发型和侧面生成共用额度，北京时间零点重置，失败请求计次。积分、会员与支付尚未开放。" },
+  "/pricing": { title: "价格：免费试用与 AI 换发型次数包", description: "newself 新账号赠送 3 次生成，每天再送 1 次；用完可用微信支付购买次数包，¥9.9 起。没有订阅，不自动扣费，生成失败自动退回。" },
   "/stylists": { title: "理发师入驻：newself 中国大陆首批招募", description: "newself 面向中国大陆招募理发师，让你的专业成为顾客选择的理由。提交门店、擅长项目和真实作品，参与首批入驻申请；资料私有，当前尚未开放匹配、预约和接单。" },
   "/privacy": { title: "隐私政策：照片、账户与发型结果保护", description: "了解 newself 如何处理自拍、参考照片、AI 发型结果及账户资料，以及公开分享、数据删除和理发师入驻资料的隐私规则。" },
   "/terms": { title: "服务条款：AI 发型顾问的使用规则", description: "阅读 newself AI 发型顾问的服务条款，了解照片上传、生成效果、公开分享、服务限制和用户责任。AI 发型预览用于沟通参考，实际剪发方案需由理发师确认。" },

@@ -52,7 +52,7 @@ test("AI text reference includes public facts and links without user-resource UR
   expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
   const text = await response.text();
   expect(text).toContain(`${SITE_URL}/zh/pricing`);
-  expect(text).toContain("6 次生成");
+  expect(text).toContain("新账号赠送 3 次生成");
   expect(text).toContain("默认私有");
   expect(text).toContain("尚未开放");
   expect(text).not.toMatch(/\/results\/|\/share\/|\/poll\/|r2Key|userId/);

@@ -134,10 +134,15 @@ async function eraseOwned(ctx: MutationCtx, args: { scope: "upload" | "generatio
           for (const rating of await ctx.db.query("shareRatings").withIndex("by_share_voter", q => q.eq("shareId", share._id)).collect()) await ctx.db.delete(rating._id);
           await ctx.db.delete(share._id);
         }
-        for (const table of ["userProfiles", "creditTransactions", "orders", "modelUsage", "previewReviews", "favorites", "stylistGuides", "advisorSessions", "recommendations", "faceAnalyses", "hairAnalyses"] as const) {
+        for (const table of ["userProfiles", "creditTransactions", "creditBalances", "modelUsage", "previewReviews", "favorites", "stylistGuides", "advisorSessions", "recommendations", "faceAnalyses", "hairAnalyses"] as const) {
           for (const row of await ctx.db.query(table).withIndex("by_user", q => q.eq("userId", user._id)).collect()) await ctx.db.delete(row._id);
         }
         for (const row of await ctx.db.query("generationQuotas").withIndex("by_user_day", q => q.eq("userId", user._id)).collect()) await ctx.db.delete(row._id);
+        // Paid orders stay without a user link for reconciliation and refunds; unpaid ones are removed.
+        for (const order of await ctx.db.query("orders").withIndex("by_user", q => q.eq("userId", user._id)).collect()) {
+          if (order.status === "paid") await ctx.db.patch(order._id, { userId: undefined, codeUrl: undefined, updatedAt: Date.now() });
+          else await ctx.db.delete(order._id);
+        }
         await ctx.db.delete(user._id);
       }
     } else if (args.scope === "upload" || args.scope === "generation") throw new Error("Resource not found");

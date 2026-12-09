@@ -106,7 +106,6 @@
   "actually suits you.": "真正适合你的发型。",
   "Upload one selfie to get personal matches, realistic try-ons, and salon-ready guidance.": "上传一张自拍，获取专属发型推荐、换发型效果图和理发师沟通建议。剪之前先看效果。",
   "One free preview": "每天免费生成 6 次",
-  "6 free generations daily": "每天免费生成 6 次",
   "Private by default": "默认私密保存",
   "About one minute": "约需一分钟",
   "Not more choices. Better reasons.": "让每个发型选择都有依据。",
@@ -617,5 +616,8 @@
   "Compare with your selfie; AI can drift toward the reference person's face": "请与自拍对照，AI 仍可能偏向参考人物的面容",
   "Working…": "正在处理…",
   "Side photo": "侧面照片",
-  "New unused photos enter a 7-day cancellation window after 7 days. Older photos with incomplete links are retained. Saved preview sources and photos you choose to keep remain until you delete them.": "新照片闲置 7 天后，再提供 7 天取消清理。关联不明的旧照片继续保留。保存效果图所需的原图，以及你选择保留的照片，会保留到你主动删除。"
+  "New unused photos enter a 7-day cancellation window after 7 days. Older photos with incomplete links are retained. Saved preview sources and photos you choose to keep remain until you delete them.": "新照片闲置 7 天后，再提供 7 天取消清理。关联不明的旧照片继续保留。保存效果图所需的原图，以及你选择保留的照片，会保留到你主动删除。",
+  "You're out of generations. Your free daily generation returns after midnight Beijing time (UTC+8), or you can buy a credit pack.": "生成次数已用完。每日免费次数会在北京时间（UTC+8）零点后恢复，也可以在价格页购买次数包。",
+  "You've used today's 3 hair analyses. Try again after midnight Beijing time (UTC+8).": "今天的 3 次发型分析已用完，请在北京时间（UTC+8）零点后再试。",
+  "3 free generations, then 1 daily": "新账号送 3 次，每天再送 1 次"
 }

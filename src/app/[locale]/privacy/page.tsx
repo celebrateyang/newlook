@@ -21,7 +21,7 @@ export default async function PrivacyPage() {
   if (await getLocale() === "zh") return <InfoPage eyebrow="隐私政策" title="认真保护你的照片。"><p><Link href="/settings/privacy" className="font-semibold underline underline-offset-4">管理照片隐私与删除</Link></p><ChineseLegalContent kind="privacy" /></InfoPage>;
   return (
     <InfoPage eyebrow="PRIVACY POLICY" title="Your photos deserve careful handling.">
-      <p className="text-sm font-semibold text-ink/45">Effective date: October 27, 2026</p>
+      <p className="text-sm font-semibold text-ink/45">Effective date: December 9, 2026</p>
       <p>
         This Privacy Policy explains how newself (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) collects, uses, shares, and protects information when you use <Link className="font-semibold text-ink underline underline-offset-4" href="/">newself.cc</Link> and its AI hairstyle advisory features.
       </p>
@@ -88,8 +88,9 @@ export default async function PrivacyPage() {
           <li><strong className="text-ink">Google Analytics</strong> for website usage statistics, including page categories and browser/device information. We do not send photos, prompts, account information, sharing tokens, or result IDs to Analytics;</li>
           <li><strong className="text-ink">Convex</strong> for application data and generation records;</li>
           <li><strong className="text-ink">Cloudflare R2</strong> for private image storage;</li>
-          <li><strong className="text-ink">OpenAI</strong> for AI analysis and hairstyle generation; and</li>
-          <li><strong className="text-ink">Vercel</strong> for hosting and operational logs.</li>
+          <li><strong className="text-ink">OpenAI</strong> for AI analysis and hairstyle generation;</li>
+          <li><strong className="text-ink">Vercel</strong> for hosting and operational logs; and</li>
+          <li><strong className="text-ink">WeChat Pay</strong> to process credit pack payments. We store the order number, pack, amount, payment status and WeChat transaction ID, and never receive your card or bank details. Paid order records are kept without a link to your account after account deletion, for reconciliation, refunds and legal obligations.</li>
         </ul>
         <p>
           They process information to provide their services to us. We may also disclose information when required by law, to protect users or the service, or in connection with a merger, financing, acquisition, or asset transfer with appropriate safeguards. We do not sell personal information or share it for cross-context behavioral advertising.

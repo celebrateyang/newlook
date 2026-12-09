@@ -21,7 +21,7 @@ export default async function TermsPage() {
   if (await getLocale() === "zh") return <InfoPage eyebrow="服务条款" title="清晰的条款，安心尝试新发型。"><ChineseLegalContent kind="terms" /></InfoPage>;
   return (
     <InfoPage eyebrow="TERMS OF SERVICE" title="Clear terms for trying a new look.">
-      <p className="text-sm font-semibold text-ink/45">Effective date: September 30, 2026</p>
+      <p className="text-sm font-semibold text-ink/45">Effective date: December 9, 2026</p>
       <p>
         These Terms of Service (&quot;Terms&quot;) govern your use of <Link className="font-semibold text-ink underline underline-offset-4" href="/">newself.cc</Link> and the newself AI hairstyle advisory service. By creating an account or using newself, you agree to these Terms and our <Link className="font-semibold text-ink underline underline-offset-4" href="/privacy">Privacy Policy</Link>.
       </p>
@@ -99,10 +99,11 @@ export default async function TermsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className={headingClass}>8. Fees and future paid features</h2>
+        <h2 className={headingClass}>8. Fees, credits and refunds</h2>
         <p>
-          The current service may offer free or limited-access features. If paid plans or credits are introduced, we will display the price, included features, billing and renewal terms, and applicable refund policy before purchase. We will not charge you without authorization.
+          New accounts receive free generations and a daily free allowance, as shown on the pricing page. You can buy one-time credit packs; each try-on, reference transfer or side view uses one credit. There is no subscription and no automatic renewal. Prices are shown before purchase and charged only after you confirm payment with the payment provider (currently WeChat Pay).
         </p>
+        <p>Purchased credits are valid for 365 days from your most recent purchase; free credits do not expire unless stated. Credits used by a generation that fails are returned automatically. Credits have no cash value, cannot be transferred, and belong only to the account that bought them. An unused credit pack can be fully refunded within 7 days of purchase by emailing hello@newself.cc from your account email; packs with any credits used are non-refundable, except where applicable law requires otherwise. Payment records are kept for reconciliation, refunds and legal obligations even after account deletion.</p>
         <p>For hairstyle service requests, the platform does not collect the service price, a deposit or commission. A stylist may charge for an in-person service; both parties agree on the price and settle it offline. Mutual agreement creates the service booking, while completion requires confirmation from both parties and is never automatic on timeout. AI previews are for discussion and do not guarantee an actual result.</p>
       </section>
 

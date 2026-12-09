@@ -22,6 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gen
   const startedAt = Date.now();
   const requestId = randomUUID();
   let stage: SideGenerationStage = "authenticate";
+  let refundCredit: (() => Promise<unknown>) | undefined;
   try {
     const { generationId } = await params;
     const owned = await getOwnedGeneration(generationId);
@@ -34,7 +35,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ gen
     stage = "configure";
     const env = imageGenerationEnv();
     stage = "reserve";
-    await owned.convex.mutation(api.generations.startSide, { generationId: owned.data.generation._id, uploadKey: body.data.uploadKey });
+    const creditEntryId = await owned.convex.mutation(api.generations.startSide, { generationId: owned.data.generation._id, uploadKey: body.data.uploadKey });
+    refundCredit = async () => {
+      const token = await owned.session.getToken({ template: "convex" });
+      if (token) owned.convex.setAuth(token);
+      return owned.convex.mutation(api.generations.refundSide, { creditEntryId });
+    };
     const r2 = createR2Client();
     stage = "read";
     const source = await r2.send(new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: body.data.uploadKey }));
@@ -62,7 +68,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ gen
     const token = await owned.session.getToken({ template: "convex" });
     if (!token) throw new Error("Could not refresh the Convex authentication token");
     owned.convex.setAuth(token);
-    const resultId = await owned.convex.mutation(api.generations.appendSideResult, { generationId: owned.data.generation._id, uploadKey: body.data.uploadKey, r2Key: key, durationMs: Date.now() - startedAt, providerRequestId: result.providerRequestId });
+    const resultId = await owned.convex.mutation(api.generations.appendSideResult, { generationId: owned.data.generation._id, uploadKey: body.data.uploadKey, r2Key: key, creditEntryId, durationMs: Date.now() - startedAt, providerRequestId: result.providerRequestId });
+    refundCredit = undefined;
     stage = "preview";
     const url = await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: key }), { expiresIn: 3600 });
     const sourceUrl = await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: body.data.uploadKey }), { expiresIn: 900 });
@@ -71,6 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gen
     const quotaResponse = quotaErrorResponse(error);
     if (quotaResponse) return quotaResponse;
     console.error("Side generation failed", { requestId, stage, durationMs: Date.now() - startedAt }, error);
+    await refundCredit?.().catch(refundError => console.error("Could not refund side generation credit", { requestId }, refundError));
     return NextResponse.json({ error: sideErrorMessages[stage], code: `SIDE_${stage.toUpperCase()}_FAILED`, requestId }, { status: 500 });
   }
 }

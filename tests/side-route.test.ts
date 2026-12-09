@@ -43,9 +43,9 @@ test("side requests reject another user's photo before consuming quota or callin
   expect(mocks.generate).not.toHaveBeenCalled();
 });
 
-test("exhausted quota returns 429 without calling the image provider", async () => {
-  mocks.mutation.mockReset().mockRejectedValue(new ConvexError({ code: "DAILY_GENERATION_LIMIT", resetAt: Date.now() + 1000 }));
-  expect((await request()).status).toBe(429);
+test("exhausted credits return 402 without calling the image provider", async () => {
+  mocks.mutation.mockReset().mockRejectedValue(new ConvexError({ code: "NO_GENERATION_CREDITS", resetAt: Date.now() + 1000 }));
+  expect((await request()).status).toBe(402);
   expect(mocks.generate).not.toHaveBeenCalled();
 });
 

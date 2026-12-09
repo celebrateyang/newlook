@@ -57,7 +57,7 @@ test("deleting a result revokes single and comparison shares but retains its sou
   expect(await t.query(api.polls.publicPoll, { token: "b".repeat(48) })).toBeNull();
   expect(await owner.query(api.generations.getMine, { generationId })).toBeNull();
   expect(await t.run(ctx => ctx.db.get(uploadId))).not.toBeNull();
-  expect((await owner.query(api.generations.quotaMine, {})).used).toBe(2);
+  expect(await owner.query(api.generations.quotaMine, {})).toMatchObject({ daily: { used: 1 }, gift: 2 });
   expect(await owner.query(api.quality.mine, { resultId })).toBeNull();
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 });
@@ -167,8 +167,8 @@ test("deleting a side photo removes its dependent result, and deleted generation
   const { t, owner, userId, generationId } = await setup();
   const key = "uploads/user_user_owner/side_test.jpg";
   const uploadId = await t.run(ctx => ctx.db.insert("uploads", { userId, type: "side", r2Key: key, mimeType: "image/jpeg", size: 100, createdAt: Date.now() }));
-  await owner.mutation(api.generations.startSide, { generationId, uploadKey: key });
-  await owner.mutation(api.generations.appendSideResult, { generationId, uploadKey: key, r2Key: `generations/user_user_owner/gen_${generationId}_side_test.webp`, durationMs: 1 });
+  const creditEntryId = await owner.mutation(api.generations.startSide, { generationId, uploadKey: key });
+  await owner.mutation(api.generations.appendSideResult, { generationId, uploadKey: key, creditEntryId, r2Key: `generations/user_user_owner/gen_${generationId}_side_test.webp`, durationMs: 1 });
   await owner.mutation(api.privacy.erase, { scope: "upload", id: uploadId });
   expect(await owner.query(api.generations.getMine, { generationId })).toBeNull();
   await expect(owner.mutation(api.privacy.registerObject, { key: `generations/user_user_owner/gen_${generationId}_late.webp` })).rejects.toThrow("Generation no longer available");
@@ -263,7 +263,8 @@ test("replacing a side result removes marketplace references before queuing the 
     const grantId = await ctx.db.insert("requestPhotoGrants", { requestId, mediaId, owner: "user_owner", stylist: "stylist", status: "granted", expiresAt: now + 86400_000, createdAt: now, updatedAt: now });
     return { oldId, mediaId, grantId };
   });
-  await owner.mutation(api.generations.appendSideResult, { generationId, uploadKey: sideKey, r2Key: `generations/user_user_owner/gen_${generationId}_side_new.webp`, durationMs: 1 });
+  const creditEntryId = await owner.mutation(api.generations.startSide, { generationId, uploadKey: sideKey });
+  await owner.mutation(api.generations.appendSideResult, { generationId, uploadKey: sideKey, creditEntryId, r2Key: `generations/user_user_owner/gen_${generationId}_side_new.webp`, durationMs: 1 });
   expect(await t.run(ctx => ctx.db.get(oldId))).toBeNull();
   expect(await t.run(ctx => ctx.db.get(mediaId))).toBeNull();
   expect(await t.run(ctx => ctx.db.get(grantId))).toBeNull();
