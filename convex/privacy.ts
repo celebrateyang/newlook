@@ -150,6 +150,7 @@ async function eraseOwned(ctx: MutationCtx, args: { scope: "upload" | "generatio
         await ctx.db.delete(profile._id);
       }
       for (const notification of await ctx.db.query("notifications").withIndex("by_recipient_created", q => q.eq("recipient", clerkId)).collect()) await ctx.db.delete(notification._id);
+      for (const acquisition of await ctx.db.query("userAcquisitions").withIndex("by_clerk_id", q => q.eq("clerkId", clerkId)).collect()) await ctx.db.delete(acquisition._id);
       for (const contact of await ctx.db.query("offerContacts").withIndex("by_owner", q => q.eq("owner", clerkId)).collect()) await ctx.db.delete(contact._id);
       for (const quota of await ctx.db.query("marketplaceOfferQuotas").withIndex("by_stylist_day", q => q.eq("stylist", clerkId)).collect()) await ctx.db.delete(quota._id);
       // Drop retry keys and detach audit attribution on either deletion path.

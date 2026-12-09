@@ -134,6 +134,7 @@ export default async function PrivacyPage() {
           We and Clerk use essential cookies and similar technologies to authenticate users, maintain sessions, prevent abuse, and operate the service. newself does not currently use third-party advertising cookies or sell data for targeted advertising.
         </p>
         <p>Google Analytics uses analytics cookies to measure visits on our production website. Advertising personalization and Google signals are disabled in our tag configuration. You can block analytics cookies or scripts through your browser settings or extensions.</p>
+        <p>On your first visit, your browser stores how you arrived: the referring website&apos;s domain (not the full address), any campaign labels in the link (utm parameters), and the type of page you landed on. The browser keeps it for up to 90 days. If you create a new account in this browser, the record is saved with that account so we can understand which channels bring people to newself. It contains no photos or browsing history and is deleted when you delete your account. You can clear it at any time by clearing this site&apos;s local storage.</p>
       </section>
 
       <section className="space-y-3">

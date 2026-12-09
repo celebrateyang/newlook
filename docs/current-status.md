@@ -2,6 +2,12 @@
 
 Last updated: 2026-10-31
 
+## First-touch acquisition — 2026-12-09
+
+- GA4 reports every session as Direct because the tag blanks the external referrer and strips query strings; mainland visitors without Google access are also missing. Added first-party attribution: on first visit the browser stores the referring host (no path/query), utm labels and landing page category in local storage for up to 90 days; after sign-in it is posted once to `/api/acquisition`, which saves it to the Convex `userAcquisitions` table only when Clerk reports the account was created within the previous 24 hours. Values are sanitized in the browser, API and Convex. Account deletion removes the row. Privacy pages in both languages disclose it.
+- Use utm links for promotion, e.g. `https://newself.cc/zh/?utm_source=xiaohongshu&utm_medium=social&utm_campaign=<name>`. Review the data in the Convex dashboard table `userAcquisitions`.
+- `pnpm verify` passed (160 tests, including 6 new attribution tests). Deploy Convex and Web together. Not yet verified with a real sign-up on a deployed environment.
+
 ## Marketplace production preparation — 2026-10-31
 
 - 2026-11-01: Published production Convex and Vercel Web commit `6ec7555`; Vercel reports Ready and the production request/profile pages load. Enabled the production implementation gate and global publish/offers switches, and enabled Shanghai (`3101`); a read-back confirms Shanghai enabled and Hangzhou (`3301`) disabled. The owner's production browser session successfully loaded the administrator page and the Shanghai setting. A read-only production check found no approved, visible and accepting Shanghai stylist at activation; actual end-to-end production orders were not created by this check.
