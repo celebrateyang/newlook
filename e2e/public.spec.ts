@@ -3,7 +3,9 @@ for (const locale of ["en", "zh"]) {
   test(`${locale}: public entry, upload validation and private status`, async ({ page, request }) => {
     await page.goto(`/${locale}`, { waitUntil: "commit" });
     await expect(page.locator("h1")).toHaveCount(1);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.waitForLoadState("load");
+    // Measure settled layout; a persistent overflow still fails after the timeout.
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.goto(`/${locale}/upload`, { waitUntil: "commit" });
     const input = page.locator('input[type="file"]').first();
     await input.setInputFiles({ name: "invalid.txt", mimeType: "text/plain", buffer: Buffer.from("not an image") });
@@ -20,7 +22,8 @@ for (const locale of ["en", "zh"]) {
       expect(response?.status()).toBe(200);
       await expect(page.locator("h1")).toHaveCount(1);
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.waitForLoadState("load");
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
     expect((await request.get("/api/marketplace/requests")).status()).toBe(401);
     expect((await request.get("/api/marketplace/profile")).status()).toBe(401);
@@ -32,6 +35,8 @@ for (const locale of ["en", "zh"]) {
     await expect(page.getByText("上海市 徐汇区 · Example Road 1")).toBeVisible();
     await page.getByRole("button", { name: locale === "zh" ? "已审核" : "Approved" }).click();
     await expect(page.getByText("上海市 徐汇区 · Example Road 1")).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.waitForLoadState("load");
+    // Measure settled layout; a persistent overflow still fails after the timeout.
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
