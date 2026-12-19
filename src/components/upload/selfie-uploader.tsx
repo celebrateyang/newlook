@@ -16,6 +16,7 @@ import { QuotaNotice } from "@/components/results/quota-notice";
 import { AdvisorPreferenceFields } from "@/components/advisor-preferences";
 import { defaultPreferences, type AdvisorPreferences } from "../../../shared/advisor";
 import { assessFeasibility } from "@/lib/hairstyles/feasibility";
+import { savePendingSelfie, takePendingSelfie } from "@/lib/upload/pending-selfie";
 
 const acceptedTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 10 * 1024 * 1024;
@@ -53,6 +54,8 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   const [mode, setMode] = useState<DiscoveryMode>("recommend");
   const [dimensionsReady, setDimensionsReady] = useState(false);
   const autoAnalyzeRef = useRef(false);
+  // Set when the selfie was restored after the sign-in redirect, so a second 401 shows a message instead of looping back to sign-in.
+  const restoredSelfieRef = useRef(false);
   const [uploadedKey, setUploadedKey] = useState<string | undefined>(initialHistory?.sourceKey);
   const [sourceMimeType, setSourceMimeType] = useState<(typeof acceptedTypes)[number] | undefined>(initialHistory?.sourceMimeType);
   const [generatingStyle, setGeneratingStyle] = useState<StarterHairstyleSlug>();
@@ -84,7 +87,19 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     void analyze();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- analyze reads the latest state when this effect fires.
   }, [file, dimensionsReady, stage, analysis]);
+  useEffect(() => {
+    // A selfie chosen while signed out comes back after sign-in and continues into the report.
+    let cancelled = false;
+    void takePendingSelfie().then((pending) => {
+      if (cancelled || !pending) return;
+      choose(pending);
+      restoredSelfieRef.current = true;
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount.
+  }, []);
   function choose(next?: File) {
+    restoredSelfieRef.current = false;
     setConsultationId(undefined);
     setError(undefined); setAnalysis(undefined); setMode("recommend"); setUploadedKey(undefined); setSourceMimeType(undefined); setGeneratedResult(undefined); setStage("idle");
     setDimensionsReady(false); autoAnalyzeRef.current = false;
@@ -168,7 +183,16 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
 
     setStage("authorizing");
     const authorization = await fetch("/api/r2/upload-url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "original", mimeType: file.type, size: file.size }) });
-    if (authorization.status === 401) { router.push(`/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`); return undefined; }
+    if (authorization.status === 401) {
+      if (restoredSelfieRef.current) {
+        // Still signed out after the redirect: say so once; the next click goes to sign-in again.
+        restoredSelfieRef.current = false;
+        throw new Error(t("Sign in to analyze your selfie."));
+      }
+      await savePendingSelfie(file);
+      router.push(`/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`);
+      return undefined;
+    }
     if (!authorization.ok) throw new Error(await responseError(authorization, t("Could not authorize the upload")));
     const upload = await authorization.json() as { uploadUrl: string; key: string };
 
@@ -333,10 +357,10 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
           <div className="mt-5 flex flex-wrap gap-2">
             {generationInProgress ? <span role="status" aria-live="polite" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-5 text-sm font-bold text-white"><LoaderCircle className="size-4 animate-spin" /> {" "}{t("Generating preview…")}</span> : <button type="button" onClick={scrollToChoices} className="button-primary">{t("Continue exploring")}{" "}<ArrowRight className="size-4" /></button>}
             {generatedResult && !generationInProgress && <button type="button" onClick={() => router.push(`/results/${generatedResult.generationId}`)} className="button-secondary">{t("View full result")}</button>}
+            {!generationInProgress && <button type="button" onClick={() => inputRef.current?.click()} disabled={workspaceBusy} className="button-secondary disabled:opacity-50"><ImageUp className="size-4" /> {" "}{t("Upload a new selfie")}</button>}
           </div>
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs font-bold text-ink/50">
             <button type="button" onClick={() => setPhotosVisible((visible) => !visible)} className="inline-flex items-center gap-1.5 transition-colors hover:text-ink">{photosVisible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />} {photosVisible ? t("Hide photos") : t("Reveal photos")}</button>
-            <button type="button" onClick={reset} disabled={workspaceBusy} className="inline-flex items-center gap-1.5 transition-colors hover:text-ink disabled:opacity-50"><RotateCcw className="size-3.5" /> {" "}{t("Change selfie")}</button>
           </div>
           <p className="mt-4 inline-flex items-center gap-1.5 text-xs leading-5 text-ink/40"><LockKeyhole className="size-3.5 shrink-0" /> {" "}{t("Stored privately and shown only through signed access.")}</p>
         </div>
