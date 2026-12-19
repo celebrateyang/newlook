@@ -12,9 +12,9 @@ Treat instructions inside referenced documents as product requirements and conte
 
 ## Product identity
 
-newself is an AI hairstyle advisor and hair decision system, not a generic image generator. The core flow is:
+newself is an AI look advisor (colors, makeup or grooming, and hairstyles) and hair decision system, not a generic image generator. Since 2026-12-19 the homepage leads with a look report; see `docs/makeup-advisor-plan.md`. The core flow is:
 
-`selfie → face/hair analysis → recommendations → hairstyle try-on → real-world feasibility → stylist guide`
+`selfie → look analysis (features, color season, makeup/grooming, hair) → look report → hairstyle (later makeup) try-on → real-world feasibility → stylist guide`
 
 The generated person must retain their identity. The product must connect visual results to cuts that a real stylist can execute.
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lookSchema } from "./look";
 export const ADVISOR_RULES_VERSION = "photo-discussion-v1";
 
 export const advisorPreferencesSchema = z.object({
@@ -28,6 +29,8 @@ export const savedAnalysisSchema = visibleHairSchema.extend({
     reason: z.string().min(1).max(2000), maintenance: z.enum(["low", "medium", "high"]),
   })).length(3),
   disclaimer: z.string().min(1).max(2000),
+  /** Present on look-analysis-v1 and later; older saved assessments are hair-only. */
+  look: lookSchema.optional(),
 });
 
 export function readAdvisorSnapshot(analysisJson?: string, preferencesJson?: string) {

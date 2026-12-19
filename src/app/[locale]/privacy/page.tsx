@@ -52,7 +52,7 @@ export default async function PrivacyPage() {
         <p>We use information to:</p>
         <ul className={listClass}>
           <li>create and secure your account and maintain your session;</li>
-          <li>analyze visible face and hair characteristics and recommend hairstyles;</li>
+          <li>analyze visible face, skin coloring and hair characteristics and recommend colors, makeup techniques, grooming and hairstyles;</li>
           <li>generate previews, comparisons, and salon-ready guidance;</li>
           <li>store and restore uploads and results associated with your account;</li>
           <li>operate, troubleshoot, secure, and improve newself;</li>
@@ -72,7 +72,7 @@ export default async function PrivacyPage() {
       <section className="space-y-3">
         <h2 className={headingClass}>4. AI processing</h2>
         <p>
-          To provide analysis and hairstyle generation, we send the photos and instructions needed for your request to OpenAI through its API. AI processing may infer visible characteristics such as face shape, hair length, density, texture, and styling attributes. These inferences provide hairstyle advice and are not used to establish your identity.
+          To provide analysis and hairstyle generation, we send the photos and instructions needed for your request to OpenAI through its API. AI processing may infer visible characteristics such as face, eye, brow and lip shape, skin depth and undertone, hair length, density, texture, and styling attributes, and uses visible styling cues to decide whether makeup or grooming advice is shown first. These inferences provide color, makeup and hairstyle advice and are not used to establish your identity, gender, ethnicity or health. You can switch the advice set at any time, and we save your choice.
         </p>
         <p>
           Under OpenAI&apos;s current API data controls, API data is not used to train OpenAI models by default unless the account holder explicitly opts in. OpenAI may retain abuse-monitoring data for a limited period under its policies and legal obligations.

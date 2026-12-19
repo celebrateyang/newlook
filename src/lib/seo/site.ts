@@ -8,7 +8,7 @@ export const SITE_URL = "https://newself.cc";
 export const PUBLIC_PATHS = ["", "/about", "/pricing", "/stylists", "/privacy", "/terms", ...HAIRSTYLE_TOPICS.map(topic => `/hairstyles/${topic.slug}`)] as const;
 
 const englishPages: Record<string, { title: string; description: string }> = {
-  "": { title: "AI Hairstyle Advisor & Virtual Hair Try-On", description: "Explore haircuts on your photo, get recommendations informed by your preferences, and take a discussion guide to your stylist. Start free with 3 generations, plus 1 free generation daily." },
+  "": { title: "AI Look Advisor: Color Analysis, Makeup & Hairstyle Try-On", description: "Upload one selfie to find your color season, understand your facial features, get makeup techniques and try hairstyles on your own photo. Free analysis; 3 free generations plus 1 daily." },
   "/about": { title: "About newself: From Hair Inspiration to Salon Discussion", description: "How newself combines photo-based hair advice, visual try-on and practical discussion guides, with clear limits on what an AI preview can establish." },
   "/pricing": { title: "Pricing: Free Tries & Hairstyle Credit Packs", description: "3 free generations for new accounts plus 1 free generation daily. One-time credit packs from ¥9.9 with WeChat Pay. No subscription; failed generations are refunded." },
   "/stylists": { title: "Join newself: Mainland China Stylist Recruitment", description: "Submit a private stylist application. Recruitment only; public profiles, matching, appointments and orders are not available yet." },
@@ -17,7 +17,7 @@ const englishPages: Record<string, { title: string; description: string }> = {
 };
 
 const chinesePages: Record<string, { title: string; description: string }> = {
-  "": { title: "AI 发型设计与换发型：上传照片试发型", description: "newself AI 发型顾问：上传自拍，分析脸型与当前头发条件，获取发型推荐、换发型效果图和理发师沟通指南。支持参考图换发型，新账号赠送 3 次生成、每天再送 1 次，剪发前先看效果。" },
+  "": { title: "AI 形象顾问：色彩季型诊断、妆容建议与换发型", description: "newself AI 形象顾问：上传一张自拍，测出你的四季色彩季型和适合的颜色，分析脸型、眼型、眉型和唇型，获取妆容技巧、理容建议和发型推荐，并在自己的照片上试发型。分析免费，新账号赠送 3 次生成、每天再送 1 次。" },
   "/about": { title: "关于 newself：从 AI 发型推荐到理发师沟通", description: "了解 newself AI 发型顾问如何结合脸型与头发分析、发型预览和理发师沟通指南，帮助你从喜欢的发型走向适合自己的剪发方案。" },
   "/pricing": { title: "价格：免费试用与 AI 换发型次数包", description: "newself 新账号赠送 3 次生成，每天再送 1 次；用完可用微信支付购买次数包，¥9.9 起。没有订阅，不自动扣费，生成失败自动退回。" },
   "/stylists": { title: "理发师入驻：newself 中国大陆首批招募", description: "newself 面向中国大陆招募理发师，让你的专业成为顾客选择的理由。提交门店、擅长项目和真实作品，参与首批入驻申请；资料私有，当前尚未开放匹配、预约和接单。" },
@@ -41,8 +41,8 @@ export function pageMetadata(locale: Locale, pathname: string): Metadata {
   const t = translator(locale);
   const topic = route.startsWith("/hairstyles/") ? hairstyleTopic(route.slice("/hairstyles/".length)) : undefined;
   const copy = topic?.[locale] ?? (locale === "zh" ? chinesePages[route] : englishPages[route]);
-  const title = copy?.title ?? t("newself — AI Hairstyle Advisor");
-  const description = copy?.description ?? t("Discover hairstyles that suit your face and hair, try them on, and get a salon-ready guide.");
+  const title = copy?.title ?? t("newself — AI Look Advisor");
+  const description = copy?.description ?? t("Find the colors, makeup and hairstyles that suit you from one selfie.");
   const socialTitle = copy ? `${title} | newself` : title;
   const image = { url: absoluteUrl("/example-before-after.png"), width: 1536, height: 1024, alt: locale === "zh" ? "newself AI 换发型前后示例" : "newself AI hairstyle before and after example" };
   return {

@@ -7,6 +7,9 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "../../../convex/_generated/api";
 import { r2Env } from "@/lib/env";
 import { createR2Client } from "@/lib/r2/client";
+import type { LookAnalysis } from "@/lib/ai/look-analysis";
+import type { AdvisorPreferences } from "../../../shared/advisor";
+import type { Presentation } from "../../../shared/look";
 
 export type HomeHistory = {
   sourceUrl: string;
@@ -18,6 +21,8 @@ export type HomeHistory = {
   generationId?: string;
   styleName?: string;
   styleSlug?: string;
+  /** Latest look report saved for this selfie, when one exists. */
+  report?: { consultationId: string; analysis: LookAnalysis; preferences: AdvisorPreferences; presentation?: Presentation };
 };
 
 export async function getHomeHistory(): Promise<HomeHistory | undefined> {
@@ -45,6 +50,10 @@ export async function getHomeHistory(): Promise<HomeHistory | undefined> {
   const resultUrl = history.result
     ? await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: history.result.r2Key }), { expiresIn: 3600 })
     : undefined;
+  const report = await convex.query(api.advisor.latestReport, { key: history.upload.r2Key }).catch((error) => {
+    console.error("Could not load the latest look report", error);
+    return null;
+  });
 
   return {
     sourceUrl,
@@ -56,5 +65,11 @@ export async function getHomeHistory(): Promise<HomeHistory | undefined> {
     generationId: history.generation?._id,
     styleName: history.hairstyle?.nameEn,
     styleSlug: history.hairstyle?.slug,
+    report: report?.analysis.look ? {
+      consultationId: report.consultationId,
+      analysis: report.analysis as LookAnalysis,
+      preferences: report.preferences,
+      presentation: report.presentation ?? undefined,
+    } : undefined,
   };
 }

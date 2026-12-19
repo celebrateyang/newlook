@@ -1,7 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { reserveAnalysis as reserveAnalysisQuota } from "./generationQuota";
-import { savedAnalysisSchema, advisorPreferencesSchema, ADVISOR_RULES_VERSION } from "../shared/advisor";
+import { savedAnalysisSchema, advisorPreferencesSchema, ADVISOR_RULES_VERSION, readAdvisorSnapshot } from "../shared/advisor";
 
 export const source = query({
   args: { key: v.string() },
@@ -23,7 +23,7 @@ export const save = mutation({
     const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).unique();
     const upload = await ctx.db.query("uploads").withIndex("by_r2_key", q => q.eq("r2Key", args.key)).unique();
     if (!user || user.deleting || !upload || upload.userId !== user._id || upload.type !== "original") throw new Error("Upload not found");
-    if (args.analysisJson.length > 20000 || args.preferencesJson.length > 1000) throw new Error("Invalid assessment");
+    if (args.analysisJson.length > 40000 || args.preferencesJson.length > 1000) throw new Error("Invalid assessment");
     const analysis = savedAnalysisSchema.parse(JSON.parse(args.analysisJson));
     const preferences = advisorPreferencesSchema.parse(JSON.parse(args.preferencesJson));
     const now = Date.now();
@@ -55,5 +55,47 @@ export const reserveAnalysis = mutation({
     const upload = await ctx.db.query("uploads").withIndex("by_r2_key", q => q.eq("r2Key", key)).unique();
     if (!user || user.deleting || !upload || upload.userId !== user._id || upload.type !== "original") throw new Error("Upload not found");
     await reserveAnalysisQuota(ctx, user._id);
+  },
+});
+
+/** The owner's latest saved look report for one original photo, with their saved advice direction. */
+export const latestReport = query({
+  args: { key: v.string() },
+  handler: async (ctx, { key }) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).unique();
+    const upload = await ctx.db.query("uploads").withIndex("by_r2_key", q => q.eq("r2Key", key)).unique();
+    if (!user || user.deleting || !upload || upload.userId !== user._id || upload.type !== "original") return null;
+    const sessions = await ctx.db.query("advisorSessions").withIndex("by_upload", q => q.eq("uploadId", upload._id)).order("desc").take(20);
+    for (const session of sessions) {
+      if (session.userId !== user._id) continue;
+      const snapshot = readAdvisorSnapshot(session.analysisJson, session.preferencesJson);
+      if (!snapshot?.analysis.look) continue;
+      return { consultationId: session._id, locale: session.locale, analysis: snapshot.analysis, preferences: snapshot.preferences, presentation: user.lookPresentation ?? null };
+    }
+    return null;
+  },
+});
+
+export const presentationMine = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).unique();
+    return user?.lookPresentation ?? null;
+  },
+});
+
+/** Remembers which advice set (makeup-led or grooming-led) the owner chose to see first. */
+export const setPresentation = mutation({
+  args: { presentation: v.union(v.literal("feminine"), v.literal("masculine")) },
+  handler: async (ctx, { presentation }) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthenticated");
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).unique();
+    if (!user || user.deleting) throw new Error("User not found");
+    await ctx.db.patch(user._id, { lookPresentation: presentation });
   },
 });

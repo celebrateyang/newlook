@@ -79,7 +79,7 @@ export const hairAnalysisSchema = z.object({
 
 export type HairAnalysis = z.infer<typeof hairAnalysisSchema>;
 
-const jsonSchema = {
+export const hairAnalysisJsonSchema = {
   type: "object",
   additionalProperties: false,
   properties: {
@@ -113,7 +113,7 @@ const jsonSchema = {
   required: ["faceShape", "confidence", "faceSummary", "hairLength", "hairDensity", "texture", "thickness", "hairline", "crownVolume", "recommendations", "disclaimer"],
 } as const;
 
-function outputText(payload: unknown) {
+export function outputText(payload: unknown) {
   const parsed = z.object({
     output: z.array(z.object({
       content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
@@ -140,7 +140,7 @@ export async function analyzeHairImage(bytes: Uint8Array, mimeType: string, loca
           { type: "input_image", image_url: imageUrl, detail: "high" },
         ],
       }],
-      text: { format: { type: "json_schema", name: "hair_analysis", strict: true, schema: jsonSchema } },
+      text: { format: { type: "json_schema", name: "hair_analysis", strict: true, schema: hairAnalysisJsonSchema } },
     }),
   });
 

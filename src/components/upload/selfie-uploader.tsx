@@ -6,8 +6,10 @@ import { useI18n, useLocalizedFetch } from "@/components/i18n-provider";
 import Image from "next/image";
 import { useLocalizedRouter as useRouter } from "@/components/localized-link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Eye, EyeOff, ImagePlus, ImageUp, LayoutGrid, LoaderCircle, LockKeyhole, RotateCcw, Sparkles, ZoomIn } from "lucide-react";
-import type { HairAnalysis } from "@/lib/ai/hair-analysis";
+import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Eye, EyeOff, ImagePlus, ImageUp, LoaderCircle, LockKeyhole, RotateCcw, Sparkles, ZoomIn } from "lucide-react";
+import type { LookAnalysis } from "@/lib/ai/look-analysis";
+import { LookReport } from "@/components/look-report";
+import { defaultPresentation, type Presentation } from "../../../shared/look";
 import { STARTER_HAIRSTYLES, type StarterHairstyleSlug } from "@/lib/hairstyles/catalog";
 import type { HomeHistory } from "@/lib/home/history";
 import { QuotaNotice } from "@/components/results/quota-notice";
@@ -17,34 +19,8 @@ import { assessFeasibility } from "@/lib/hairstyles/feasibility";
 
 const acceptedTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 10 * 1024 * 1024;
-const analysisCacheLifetimeMs = 12 * 60 * 60 * 1000;
 type Stage = "idle" | "authorizing" | "uploading" | "saving" | "analyzing" | "complete";
-type DiscoveryMode = "choose" | "recommend" | "browse" | "reference";
-
-function readCachedAnalysis(uploadKey: string | undefined, locale: string, preferences: AdvisorPreferences) {
-  if (!uploadKey) return undefined;
-  try {
-    const cacheKey = `newself:analysis:v3:${locale}:${uploadKey}:${JSON.stringify(preferences)}`;
-    const raw = sessionStorage.getItem(cacheKey);
-    if (!raw) return undefined;
-    const cached = JSON.parse(raw) as { expiresAt?: number; analysis?: HairAnalysis; consultationId?: string };
-    if (!cached.expiresAt || cached.expiresAt <= Date.now() || !cached.analysis?.recommendations?.length || !cached.consultationId) {
-      sessionStorage.removeItem(cacheKey);
-      return undefined;
-    }
-    return { analysis: cached.analysis, consultationId: cached.consultationId };
-  } catch {
-    return undefined;
-  }
-}
-
-function cacheAnalysis(uploadKey: string, analysis: HairAnalysis, consultationId: string, locale: string, preferences: AdvisorPreferences) {
-  try {
-    sessionStorage.setItem(`newself:analysis:v3:${locale}:${uploadKey}:${JSON.stringify(preferences)}`, JSON.stringify({ expiresAt: Date.now() + analysisCacheLifetimeMs, analysis, consultationId }));
-  } catch {
-    // Recommendation rendering should still work when browser storage is unavailable.
-  }
-}
+type DiscoveryMode = "recommend" | "browse" | "reference";
 
 async function responseError(response: Response, fallback: string) {
   const body: unknown = await response.json().catch(() => null);
@@ -54,7 +30,7 @@ async function responseError(response: Response, fallback: string) {
 
 export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistory }) {
   const fetch = useLocalizedFetch();
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const referenceInputRef = useRef<HTMLInputElement>(null);
@@ -69,10 +45,14 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number }>();
   const [error, setError] = useState<string>();
   const [stage, setStage] = useState<Stage>("idle");
-  const [analysis, setAnalysis] = useState<HairAnalysis>();
-  const [preferences, setPreferences] = useState<AdvisorPreferences>(defaultPreferences);
-  const [consultationId, setConsultationId] = useState<string>();
-  const [mode, setMode] = useState<DiscoveryMode>("choose");
+  const [analysis, setAnalysis] = useState<LookAnalysis | undefined>(initialHistory?.report?.analysis);
+  const [analysisPreferences, setAnalysisPreferences] = useState<AdvisorPreferences>(initialHistory?.report?.preferences ?? defaultPreferences);
+  const [preferences, setPreferences] = useState<AdvisorPreferences>(initialHistory?.report?.preferences ?? defaultPreferences);
+  const [consultationId, setConsultationId] = useState<string | undefined>(initialHistory?.report?.consultationId);
+  const [presentation, setPresentation] = useState<Presentation>(initialHistory?.report ? defaultPresentation(initialHistory.report.analysis.look, initialHistory.report.presentation) : "feminine");
+  const [mode, setMode] = useState<DiscoveryMode>("recommend");
+  const [dimensionsReady, setDimensionsReady] = useState(false);
+  const autoAnalyzeRef = useRef(false);
   const [uploadedKey, setUploadedKey] = useState<string | undefined>(initialHistory?.sourceKey);
   const [sourceMimeType, setSourceMimeType] = useState<(typeof acceptedTypes)[number] | undefined>(initialHistory?.sourceMimeType);
   const [generatingStyle, setGeneratingStyle] = useState<StarterHairstyleSlug>();
@@ -98,16 +78,16 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   useEffect(() => () => { if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => () => { if (referencePreview?.startsWith("blob:")) URL.revokeObjectURL(referencePreview); }, [referencePreview]);
   useEffect(() => {
-    if (!file || !preview || mode !== "choose") return;
-    const timer = window.setTimeout(() => {
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      document.getElementById("discovery-heading")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [file, mode, preview]);
+    // A newly chosen selfie starts its look report straight away, once its dimensions are known.
+    if (!autoAnalyzeRef.current || !file || !dimensionsReady || stage !== "idle" || analysis) return;
+    autoAnalyzeRef.current = false;
+    void analyze();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- analyze reads the latest state when this effect fires.
+  }, [file, dimensionsReady, stage, analysis]);
   function choose(next?: File) {
     setConsultationId(undefined);
-    setError(undefined); setAnalysis(undefined); setMode("choose"); setUploadedKey(undefined); setSourceMimeType(undefined); setGeneratedResult(undefined); setStage("idle");
+    setError(undefined); setAnalysis(undefined); setMode("recommend"); setUploadedKey(undefined); setSourceMimeType(undefined); setGeneratedResult(undefined); setStage("idle");
+    setDimensionsReady(false); autoAnalyzeRef.current = false;
     if (!next) return;
     if (!acceptedTypes.includes(next.type)) return setError(t("Choose a JPG, PNG or WebP image."));
     if (next.size > maxBytes) return setError(t("Your photo must be smaller than 10 MB."));
@@ -116,13 +96,14 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     setImageAspectRatio(4 / 5);
     setImageDimensions(undefined);
     setFile(next); setPreview(URL.createObjectURL(next)); setPhotosVisible(true);
+    autoAnalyzeRef.current = true;
     void createImageBitmap(next).then((bitmap) => {
       if (selectedFileRef.current === next && bitmap.width > 0 && bitmap.height > 0) {
         setImageAspectRatio(bitmap.width / bitmap.height);
         setImageDimensions({ width: bitmap.width, height: bitmap.height });
       }
       bitmap.close();
-    }).catch(() => undefined);
+    }).catch(() => undefined).finally(() => { if (selectedFileRef.current === next) setDimensionsReady(true); });
   }
 
   function reset() {
@@ -130,7 +111,8 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     if (preview) URL.revokeObjectURL(preview);
     selectedFileRef.current = undefined;
     if (referencePreview?.startsWith("blob:")) URL.revokeObjectURL(referencePreview);
-    setFile(undefined); setPreview(undefined); setImageAspectRatio(4 / 5); setImageDimensions(undefined); setAnalysis(undefined); setMode("choose"); setUploadedKey(undefined); setSourceMimeType(undefined); setGeneratedResult(undefined); setError(undefined); setStage("idle");
+    autoAnalyzeRef.current = false; setDimensionsReady(false);
+    setFile(undefined); setPreview(undefined); setImageAspectRatio(4 / 5); setImageDimensions(undefined); setAnalysis(undefined); setMode("recommend"); setUploadedKey(undefined); setSourceMimeType(undefined); setGeneratedResult(undefined); setError(undefined); setStage("idle");
     setReferenceFile(undefined); setReferencePreview(undefined); setReferenceDimensions(undefined); setReferenceUploadedKey(undefined); setCopyHairColor(false); setReferenceStatus(undefined);
     setPhotosVisible(true);
     if (inputRef.current) inputRef.current.value = "";
@@ -154,8 +136,13 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       styleSlug: STARTER_HAIRSTYLES.find((style) => style.slug === initialHistory.styleSlug)?.slug,
       generationId: initialHistory.generationId,
     } : undefined);
-    setAnalysis(undefined);
-    setMode("choose");
+    autoAnalyzeRef.current = false;
+    setAnalysis(initialHistory.report?.analysis);
+    setConsultationId(initialHistory.report?.consultationId);
+    setAnalysisPreferences(initialHistory.report?.preferences ?? defaultPreferences);
+    setPreferences(initialHistory.report?.preferences ?? defaultPreferences);
+    if (initialHistory.report) setPresentation(defaultPresentation(initialHistory.report.analysis.look, initialHistory.report.presentation));
+    setMode("recommend");
     setError(undefined);
     setStage("idle");
     setPhotosVisible(true);
@@ -197,31 +184,32 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     return { key: upload.key, mimeType: file.type };
   }
 
-  async function recommend() {
+  async function analyze() {
     if (!preview || busy) return;
-    const cached = analysis && consultationId ? { analysis, consultationId } : readCachedAnalysis(uploadedKey, locale, preferences);
     setError(undefined); setMode("recommend");
-    if (cached) {
-      setAnalysis(cached.analysis); setConsultationId(cached.consultationId); setStage("complete");
-      requestAnimationFrame(() => document.getElementById("recommendations")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-      return;
-    }
     setStage("analyzing");
-    requestAnimationFrame(() => document.getElementById("recommendations")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => document.getElementById("look-report")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     try {
       const source = await ensureUploaded();
       if (!source) return;
       setStage("analyzing");
-      const analyzed = await fetch("/api/analysis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...source, preferences }) });
+      const requested = preferences;
+      const analyzed = await fetch("/api/analysis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...source, preferences: requested }) });
       if (!analyzed.ok) throw new Error(await responseError(analyzed, t("Analysis failed")));
-      const result = await analyzed.json() as { analysis: HairAnalysis; consultationId: string };
-      cacheAnalysis(source.key, result.analysis, result.consultationId, locale, preferences);
+      const result = await analyzed.json() as { analysis: LookAnalysis; consultationId: string; presentation?: Presentation | null };
       setConsultationId(result.consultationId);
+      setAnalysisPreferences(requested);
+      setPresentation(defaultPresentation(result.analysis.look, result.presentation ?? undefined));
       setAnalysis(result.analysis); setStage("complete");
-      requestAnimationFrame(() => document.getElementById("recommendations")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() => document.getElementById("look-report")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (cause) {
-      setStage("idle"); setMode("choose"); setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
+      setStage("idle"); setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
     }
+  }
+
+  function changePresentation(next: Presentation) {
+    setPresentation(next);
+    void fetch("/api/look/presentation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ presentation: next }) }).catch(() => undefined);
   }
 
   async function browse() {
@@ -233,7 +221,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       setStage("complete");
       requestAnimationFrame(() => document.getElementById("hairstyle-library")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (cause) {
-      setStage("idle"); setMode("choose"); setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
+      setStage("idle"); setMode("recommend"); setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
     }
   }
 
@@ -246,7 +234,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       setStage("complete");
       requestAnimationFrame(() => document.getElementById("reference-transfer")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (cause) {
-      setStage("idle"); setMode("choose"); setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
+      setStage("idle"); setMode("recommend"); setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
     }
   }
 
@@ -308,13 +296,28 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   }
 
   const busy = stage !== "idle" && stage !== "complete";
-  const status = stage === "authorizing" ? t("Preparing your upload…") : stage === "uploading" ? t("Uploading privately…") : stage === "saving" ? t("Securing your photo…") : stage === "analyzing" ? t("Finding your best matches…") : undefined;
+  const status = stage === "authorizing" ? t("Preparing your upload…") : stage === "uploading" ? t("Uploading privately…") : stage === "saving" ? t("Securing your photo…") : stage === "analyzing" ? t("Reading your features, colors and hair…") : undefined;
   const returningUser = Boolean(initialHistory?.sourceUrl && !file);
   const generationInProgress = Boolean(generatingStyle || referenceBusy);
   const workspaceBusy = busy || generationInProgress;
   const pendingStyleName = generatingStyle ? STARTER_HAIRSTYLES.find((style) => style.slug === generatingStyle)?.name ?? "hairstyle" : t("reference hairstyle");
   const compactWorkspace = Boolean(preview && (returningUser || generatedResult || generationInProgress));
-  const scrollToChoices = () => document.getElementById("discovery-heading")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const scrollToChoices = () => document.getElementById("look-report")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const preferencesChanged = JSON.stringify(preferences) !== JSON.stringify(analysisPreferences);
+  const hairPanel = <div>
+    <HairMethodSwitch mode={mode} busy={busy || referenceBusy || Boolean(generatingStyle)} onRecommend={() => setMode("recommend")} onBrowse={browse} onReference={reference} />
+    {mode === "recommend" && analysis && <>
+      <details className="mt-4 rounded-2xl border border-ink/10 px-4 py-3" open={preferencesChanged || undefined}>
+        <summary className="cursor-pointer text-sm font-bold">{t("Adjust hairstyle preferences (optional)")}</summary>
+        <AdvisorPreferenceFields disabled={workspaceBusy} value={preferences} onChange={setPreferences} />
+        {preferencesChanged && <button type="button" disabled={workspaceBusy} onClick={analyze} className="button-secondary mt-4 disabled:opacity-50">{t("Update the report with these preferences")}</button>}
+        {preferencesChanged && <p className="mt-2 text-xs text-ink/45">{t("Uses 1 of today's analyses.")}</p>}
+      </details>
+      <AnalysisResult analysis={analysis} preferences={analysisPreferences} generatingStyle={generatingStyle} selectedStyle={generatedResult?.styleSlug} onGenerate={generate} />
+    </>}
+    {mode === "browse" && uploadedKey && <BrowseCatalog initialPresentation={presentation} generatingStyle={generatingStyle} selectedStyle={generatedResult?.styleSlug} onGenerate={generate} />}
+    {mode === "reference" && uploadedKey && <ReferenceTransferPanel preview={referencePreview} copyHairColor={copyHairColor} busy={referenceBusy} status={referenceStatus} onChoose={() => referenceInputRef.current?.click()} onDrop={chooseReference} onCopyHairColor={setCopyHairColor} onGenerate={generateReference} />}
+  </div>;
 
   return <section aria-label={t("Hairstyle advisor")} className="advisor-workspace">
     <p className="mb-3 text-center text-xs leading-6 text-ink/60">{t("Sign in to upload and generate. Photos are processed by OpenAI and stored privately.")} <button type="button" className="font-semibold underline" onClick={() => router.push("/settings/privacy")}>{t("Photo privacy and deletion")}</button></p>
@@ -326,7 +329,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
         <div>
           <p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{generationInProgress ? t("Creating your preview") : returningUser ? t("Welcome back") : t("Your current look")}</p>
           <h2 className="mt-2 font-display text-3xl leading-tight tracking-tight sm:text-4xl">{generationInProgress ? t("Generating {style}", { style: t(pendingStyleName) }) : generatedResult ? t(generatedResult.styleName) : t("Continue with your saved selfie")}</h2>
-          <p className="mt-3 max-w-md text-sm leading-6 text-ink/55">{generationInProgress ? t("The AI aims to change your hairstyle while retaining facial details. Check the finished preview against your original.") : generatedResult ? t("Your latest preview is ready. Keep exploring with the same selfie or open the full result.") : t("Your selfie is ready. Choose how you want to find your next hairstyle.")}</p>
+          <p className="mt-3 max-w-md text-sm leading-6 text-ink/55">{generationInProgress ? t("The AI aims to change your hairstyle while retaining facial details. Check the finished preview against your original.") : generatedResult ? t("Your latest preview is ready. Keep exploring with the same selfie or open the full result.") : t("Your selfie and look report are saved. Keep exploring colors, makeup and hairstyles.")}</p>
           <div className="mt-5 flex flex-wrap gap-2">
             {generationInProgress ? <span role="status" aria-live="polite" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-5 text-sm font-bold text-white"><LoaderCircle className="size-4 animate-spin" /> {" "}{t("Generating preview…")}</span> : <button type="button" onClick={scrollToChoices} className="button-primary">{t("Continue exploring")}{" "}<ArrowRight className="size-4" /></button>}
             {generatedResult && !generationInProgress && <button type="button" onClick={() => router.push(`/results/${generatedResult.generationId}`)} className="button-secondary">{t("View full result")}</button>}
@@ -390,42 +393,35 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     </div>}
 
     {error && <p role="alert" className="mt-4 rounded-xl bg-butter/55 px-4 py-3 text-sm leading-6 text-ink/70">{t(error)}</p>}
-    {preview && <AdvisorPreferenceFields disabled={workspaceBusy} value={preferences} onChange={value => { setPreferences(value); setAnalysis(undefined); setConsultationId(undefined); if (mode === "recommend") setMode("choose"); }} />}
-    {preview && <DiscoveryChoices mode={mode} busy={busy || referenceBusy || Boolean(generatingStyle)} guideNextStep={Boolean(file)} onRecommend={recommend} onBrowse={browse} onReference={reference} />}
-    {mode === "recommend" && !analysis && busy && <RecommendationLoading status={status ?? t("Finding your best matches…")} />}
-    {mode === "recommend" && analysis && <AnalysisResult analysis={analysis} preferences={preferences} generatingStyle={generatingStyle} selectedStyle={generatedResult?.styleSlug} onGenerate={generate} />}
-    {mode === "browse" && uploadedKey && !busy && <BrowseCatalog generatingStyle={generatingStyle} selectedStyle={generatedResult?.styleSlug} onGenerate={generate} />}
-    {mode === "reference" && uploadedKey && !busy && <ReferenceTransferPanel preview={referencePreview} copyHairColor={copyHairColor} busy={referenceBusy} status={referenceStatus} onChoose={() => referenceInputRef.current?.click()} onDrop={chooseReference} onCopyHairColor={setCopyHairColor} onGenerate={generateReference} />}
+    {preview && !analysis && (busy ? <ReportLoading status={status ?? t("Reading your features, colors and hair…")} /> : <StartReport onStart={analyze} />)}
+    {analysis && <LookReport analysis={analysis} presentation={presentation} onPresentationChange={changePresentation} hairPanel={hairPanel} />}
     <div className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-ink/45"><span className="inline-flex items-center gap-1.5"><LockKeyhole className="size-3.5" /> {" "}{t("Private by default")}</span><span className="inline-flex items-center gap-1.5"><Camera className="size-3.5" /> {t("One selfie is enough")}</span><span>{t("3 free generations, then 1 daily")}</span></div>
   </section>;
 }
 
-function DiscoveryChoices({ mode, busy, guideNextStep, onRecommend, onBrowse, onReference }: { mode: DiscoveryMode; busy: boolean; guideNextStep: boolean; onRecommend(): void; onBrowse(): void; onReference(): void }) {
+function HairMethodSwitch({ mode, busy, onRecommend, onBrowse, onReference }: { mode: DiscoveryMode; busy: boolean; onRecommend(): void; onBrowse(): void; onReference(): void }) {
   const { t } = useI18n();
-  return <section className="mt-6 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7" aria-labelledby="discovery-heading">
-    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Choose your path")}</p><h2 className="mt-2 scroll-mt-20 font-display text-3xl tracking-tight sm:text-4xl" id="discovery-heading">{t("What would you like to do next?")}</h2></div><p className="max-w-md text-sm leading-6 text-ink/50">{t("Not sure? Start with a personal recommendation. You can switch methods without changing your selfie.")}</p></div>
-    {mode === "choose" ? <div className="mt-5 grid gap-3 lg:grid-cols-[1.35fr_.65fr]">
-      <button type="button" disabled={busy} onClick={onRecommend} className={`group flex min-h-56 flex-col rounded-2xl border border-coral/35 bg-coral/[.08] p-5 text-left transition hover:-translate-y-0.5 hover:border-coral hover:shadow-[0_16px_40px_rgba(224,102,78,.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-wait disabled:opacity-60 sm:p-6 ${guideNextStep ? "discovery-choice-guide discovery-choice-guide-first" : ""}`}>
-        <div className="flex items-start justify-between gap-4"><span className="grid size-11 place-items-center rounded-full bg-coral text-white"><Sparkles className="size-5" /></span><span className="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-coral">{t("Recommended")}</span></div>
-        <h3 className="mt-6 font-display text-3xl tracking-tight">{t("Recommend styles for me")}</h3><p className="mt-2 max-w-xl text-sm leading-6 text-ink/60">{t("Best when you are not sure what suits you. We analyse your visible face and current hair, then explain the strongest matches.")}</p>
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-6"><span className="text-xs text-ink/40">{t("Analysis included · About one minute")}</span><span className="inline-flex items-center gap-1.5 text-sm font-bold text-coral">{t("Find my matches")}{" "}<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span></div>
-      </button>
-      <div className="grid gap-3">
-        <button type="button" disabled={busy} onClick={onBrowse} className={`group flex items-center gap-4 rounded-2xl border border-ink/10 bg-clay/25 p-5 text-left transition hover:border-coral/55 hover:bg-clay/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-wait disabled:opacity-60 ${guideNextStep ? "discovery-choice-guide discovery-choice-guide-second" : ""}`}><span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-white"><LayoutGrid className="size-5" /></span><span><span className="block font-bold">{t("Browse styles myself")}</span><span className="mt-1 block text-xs leading-5 text-ink/50">{t("I already know the kind of look I want.")}</span></span><ArrowRight className="ml-auto size-4 shrink-0 text-coral" /></button>
-        <button type="button" disabled={busy} onClick={onReference} className={`group flex items-center gap-4 rounded-2xl border border-ink/10 bg-clay/25 p-5 text-left transition hover:border-coral/55 hover:bg-clay/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-wait disabled:opacity-60 ${guideNextStep ? "discovery-choice-guide discovery-choice-guide-third" : ""}`}><span className="grid size-10 shrink-0 place-items-center rounded-full bg-clay text-ink/60"><ImageUp className="size-5" /></span><span><span className="block font-bold">{t("Use a reference photo")}</span><span className="mt-1 block text-xs leading-5 text-ink/50">{t("I have a celebrity, social or salon photo.")}</span></span><ArrowRight className="ml-auto size-4 shrink-0 text-coral" /></button>
-      </div>
-    </div> : <div className="mt-5 grid grid-cols-3 gap-1 rounded-2xl bg-clay/55 p-1" role="group" aria-label={t("Change hairstyle discovery method")}>
-      <button type="button" disabled={busy} onClick={onRecommend} aria-pressed={mode === "recommend"} className={`rounded-xl px-2 py-3 text-xs font-bold transition sm:text-sm ${mode === "recommend" ? "bg-white text-coral shadow-sm" : "text-ink/50 hover:bg-white/60 hover:text-ink"}`}>{mode === "recommend" && busy ? <span className="inline-flex items-center gap-1.5"><LoaderCircle className="size-3.5 animate-spin" /> {" "}{t("Working…")}</span> : t("Recommend")}</button>
-      <button type="button" disabled={busy} onClick={onBrowse} aria-pressed={mode === "browse"} className={`rounded-xl px-2 py-3 text-xs font-bold transition sm:text-sm ${mode === "browse" ? "bg-white text-coral shadow-sm" : "text-ink/50 hover:bg-white/60 hover:text-ink"}`}>{t("Browse library")}</button>
-      <button type="button" disabled={busy} onClick={onReference} aria-pressed={mode === "reference"} className={`rounded-xl px-2 py-3 text-xs font-bold transition sm:text-sm ${mode === "reference" ? "bg-white text-coral shadow-sm" : "text-ink/50 hover:bg-white/60 hover:text-ink"}`}>{t("Reference photo")}</button>
-    </div>}
+  return <div className="grid scroll-mt-20 grid-cols-3 gap-1 rounded-2xl bg-clay/55 p-1" id="discovery-heading" role="group" aria-label={t("Change hairstyle discovery method")}>
+    <button type="button" disabled={busy} onClick={onRecommend} aria-pressed={mode === "recommend"} className={`rounded-xl px-2 py-3 text-xs font-bold transition sm:text-sm ${mode === "recommend" ? "bg-white text-coral shadow-sm" : "text-ink/50 hover:bg-white/60 hover:text-ink"}`}>{t("Recommend")}</button>
+    <button type="button" disabled={busy} onClick={onBrowse} aria-pressed={mode === "browse"} className={`rounded-xl px-2 py-3 text-xs font-bold transition sm:text-sm ${mode === "browse" ? "bg-white text-coral shadow-sm" : "text-ink/50 hover:bg-white/60 hover:text-ink"}`}>{t("Browse library")}</button>
+    <button type="button" disabled={busy} onClick={onReference} aria-pressed={mode === "reference"} className={`rounded-xl px-2 py-3 text-xs font-bold transition sm:text-sm ${mode === "reference" ? "bg-white text-coral shadow-sm" : "text-ink/50 hover:bg-white/60 hover:text-ink"}`}>{t("Reference photo")}</button>
+  </div>;
+}
+
+function StartReport({ onStart }: { onStart(): void }) {
+  const { t } = useI18n();
+  return <section className="mt-6 rounded-[1.6rem] bg-white p-5 text-center shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7" id="look-report">
+    <h2 className="font-display text-3xl tracking-tight">{t("Get your look report")}</h2>
+    <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-ink/55">{t("Color season, facial features, makeup and hairstyle advice from this selfie.")}</p>
+    <button type="button" onClick={onStart} className="button-primary mt-5"><Sparkles className="size-4" /> {t("Analyze my selfie")}</button>
+    <p className="mt-3 text-xs text-ink/40">{t("Analysis included · About one minute")}</p>
   </section>;
 }
 
 function ReferenceTransferPanel({ preview, copyHairColor, busy, status, onChoose, onDrop, onCopyHairColor, onGenerate }: { preview?: string; copyHairColor: boolean; busy: boolean; status?: string; onChoose(): void; onDrop(file?: File): void; onCopyHairColor(value: boolean): void; onGenerate(): void }) {
   const { t } = useI18n();
-  return <section className="mt-6 scroll-mt-4 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7" id="reference-transfer" aria-labelledby="reference-heading">
-    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Reference transfer")}</p><h2 className="mt-2 font-display text-3xl tracking-tight sm:text-4xl" id="reference-heading">{t("Bring a hairstyle you already love")}</h2></div><div className="max-w-md"><p className="text-sm leading-6 text-ink/50">{t("Use a celebrity, social, or salon photo. We use only its hairstyle as the reference.")}</p><a href="#discovery-heading" className="mt-2 inline-flex text-xs font-bold text-coral hover:text-ink">{t("Change method ↑")}</a></div></div>
+  return <section className="mt-5 scroll-mt-4" id="reference-transfer" aria-labelledby="reference-heading">
+    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Reference transfer")}</p><h3 className="mt-2 font-display text-2xl tracking-tight sm:text-3xl" id="reference-heading">{t("Bring a hairstyle you already love")}</h3></div><div className="max-w-md"><p className="text-sm leading-6 text-ink/50">{t("Use a celebrity, social, or salon photo. We use only its hairstyle as the reference.")}</p><a href="#discovery-heading" className="mt-2 inline-flex text-xs font-bold text-coral hover:text-ink">{t("Change method ↑")}</a></div></div>
     <div className="mt-5 grid gap-5 lg:grid-cols-[.9fr_1.1fr]">
       <div>
         {preview ? <div className="relative overflow-hidden rounded-2xl bg-clay/45"><img src={preview} alt={t("Selected hairstyle reference")} className="max-h-[440px] min-h-72 w-full object-contain" /><span className="absolute bottom-3 left-3 rounded-full bg-ink/75 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.15em] text-white">{t("Hairstyle reference")}</span></div> : <button type="button" onClick={onChoose} onDrop={(event) => { event.preventDefault(); onDrop(event.dataTransfer.files[0]); }} onDragOver={(event) => event.preventDefault()} className="group flex min-h-80 w-full flex-col items-center justify-center rounded-2xl border border-dashed border-ink/20 bg-clay/30 px-6 text-center transition hover:border-coral hover:bg-clay/55">
@@ -445,12 +441,12 @@ function ReferenceTransferPanel({ preview, copyHairColor, busy, status, onChoose
   </section>;
 }
 
-function BrowseCatalog({ generatingStyle, selectedStyle, onGenerate }: { generatingStyle?: StarterHairstyleSlug; selectedStyle?: StarterHairstyleSlug; onGenerate(style: StarterHairstyleSlug): void }) {
+function BrowseCatalog({ initialPresentation, generatingStyle, selectedStyle, onGenerate }: { initialPresentation: Presentation; generatingStyle?: StarterHairstyleSlug; selectedStyle?: StarterHairstyleSlug; onGenerate(style: StarterHairstyleSlug): void }) {
   const { t } = useI18n();
-  const [presentation, setPresentation] = useState<"feminine" | "masculine">("feminine");
+  const [presentation, setPresentation] = useState<Presentation>(initialPresentation);
   const visibleStyles = STARTER_HAIRSTYLES.filter((style) => style.presentation === presentation);
-  return <section className="mt-6 scroll-mt-4 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7" id="hairstyle-library" aria-labelledby="library-heading">
-    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Hairstyle library")}</p><h2 className="mt-1 font-display text-3xl tracking-tight" id="library-heading">{t("Choose a style")}</h2></div><div className="max-w-md"><p className="text-sm leading-6 text-ink/50">{t("Pick a look to preview on your photo. You can switch collections at any time.")}</p><a href="#discovery-heading" className="mt-2 inline-flex text-xs font-bold text-coral hover:text-ink">{t("Change method ↑")}</a></div></div>
+  return <section className="mt-5 scroll-mt-4" id="hairstyle-library" aria-labelledby="library-heading">
+    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Hairstyle library")}</p><h3 className="mt-1 font-display text-2xl tracking-tight" id="library-heading">{t("Choose a style")}</h3></div><div className="max-w-md"><p className="text-sm leading-6 text-ink/50">{t("Pick a look to preview on your photo. You can switch collections at any time.")}</p><a href="#discovery-heading" className="mt-2 inline-flex text-xs font-bold text-coral hover:text-ink">{t("Change method ↑")}</a></div></div>
     <div className="mt-5 max-w-xl" role="group" aria-label={t("Choose hairstyle collection")}><p className="mb-2 text-xs font-bold text-ink/55">{t("Collection")}</p><div className="grid grid-cols-2 rounded-2xl bg-clay/55 p-1">
       <button type="button" onClick={() => setPresentation("feminine")} aria-pressed={presentation === "feminine"} className={`rounded-xl px-4 py-2.5 text-sm font-bold transition ${presentation === "feminine" ? "bg-coral text-white shadow-sm" : "text-ink/55 hover:text-ink"}`}>{t("Female")}</button>
       <button type="button" onClick={() => setPresentation("masculine")} aria-pressed={presentation === "masculine"} className={`rounded-xl px-4 py-2.5 text-sm font-bold transition ${presentation === "masculine" ? "bg-coral text-white shadow-sm" : "text-ink/55 hover:text-ink"}`}>{t("Male")}</button>
@@ -475,21 +471,20 @@ function ProofPoint({ title, copy }: { title: string; copy: string }) {
   return <div><p className="text-sm font-bold">{title}</p><p className="mt-1 text-xs leading-5 text-ink/45">{copy}</p></div>;
 }
 
-function RecommendationLoading({ status }: { status: string }) {
+function ReportLoading({ status }: { status: string }) {
   const { t } = useI18n();
-  return <section id="recommendations" role="status" aria-live="polite" className="mt-6 scroll-mt-4 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7">
-    <div className="flex items-start gap-4"><span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral text-white"><LoaderCircle className="size-5 animate-spin" /></span><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Personal recommendation")}</p><h2 className="mt-2 font-display text-3xl tracking-tight sm:text-4xl">{t("Analysing your face and hair")}</h2><p className="mt-2 text-sm leading-6 text-ink/50">{t(status)} {" "}{t("Please keep this page open. Your result will be saved for this selfie so switching methods will not run the analysis again.")}</p></div></div>
-    <div className="mt-6 grid gap-3 sm:grid-cols-3" aria-hidden="true">{[0, 1, 2].map((item) => <div className="overflow-hidden rounded-2xl border border-ink/5 bg-clay/30" key={item}><div className="aspect-[4/3] animate-pulse bg-clay/75" /><div className="space-y-3 p-4"><div className="h-3 w-1/3 animate-pulse rounded-full bg-ink/10" /><div className="h-5 w-2/3 animate-pulse rounded-full bg-ink/10" /><div className="h-3 w-full animate-pulse rounded-full bg-ink/[.07]" /><div className="h-3 w-4/5 animate-pulse rounded-full bg-ink/[.07]" /></div></div>)}</div>
+  return <section id="look-report" role="status" aria-live="polite" className="mt-6 scroll-mt-4 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7">
+    <div className="flex items-start gap-4"><span className="grid size-11 shrink-0 place-items-center rounded-full bg-coral text-white"><LoaderCircle className="size-5 animate-spin" /></span><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Your look report")}</p><h2 className="mt-2 font-display text-3xl tracking-tight sm:text-4xl">{t("Analysing your selfie")}</h2><p className="mt-2 text-sm leading-6 text-ink/50">{t(status)} {" "}{t("Please keep this page open. The report is saved with this selfie.")}</p></div></div>
+    <div className="mt-6 grid gap-3 sm:grid-cols-3" aria-hidden="true">{[0, 1, 2].map((item) => <div className="overflow-hidden rounded-2xl border border-ink/5 bg-clay/30" key={item}><div className="aspect-[4/3] animate-pulse bg-clay/75" /><div className="space-y-3 p-4"><div className="h-3 w-1/3 animate-pulse rounded-full bg-ink/10" /><div className="h-5 w-2/3 animate-pulse rounded-full bg-ink/10" /><div className="h-3 w-full animate-pulse rounded-full bg-ink/[.07]" /></div></div>)}</div>
   </section>;
 }
 
-function AnalysisResult({ analysis, preferences, generatingStyle, selectedStyle, onGenerate }: { analysis: HairAnalysis; preferences: AdvisorPreferences; generatingStyle?: StarterHairstyleSlug; selectedStyle?: StarterHairstyleSlug; onGenerate(style: StarterHairstyleSlug): void }) {
+function AnalysisResult({ analysis, preferences, generatingStyle, selectedStyle, onGenerate }: { analysis: LookAnalysis; preferences: AdvisorPreferences; generatingStyle?: StarterHairstyleSlug; selectedStyle?: StarterHairstyleSlug; onGenerate(style: StarterHairstyleSlug): void }) {
   const { t, locale } = useI18n();
   const metrics = [[t("Face shape"), analysis.faceShape], [t("Hair length"), analysis.hairLength], [t("Density"), analysis.hairDensity], [t("Texture"), analysis.texture], [t("Thickness"), analysis.thickness], [t("Crown volume"), analysis.crownVolume]];
-  return <div className="mt-6 scroll-mt-4 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7" id="recommendations">
-    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Your results")}</p><h2 className="mt-2 font-display text-3xl tracking-tight sm:text-4xl">{t("Hairstyles worth trying first")}</h2></div><div className="max-w-md"><p className="text-sm leading-6 text-ink/50">{t("We considered your visible face proportions and current hair—not just what is trending.")}</p><a href="#discovery-heading" className="mt-2 inline-flex text-xs font-bold text-coral hover:text-ink">{t("Change method ↑")}</a></div></div>
-    <p className="mt-4 text-xs font-semibold text-ink/45">{t("Saved for this selfie · Switching methods will not rerun the analysis.")}</p>
-    <p className="mt-2 text-xs text-ink/45">{t("Select a match to generate its preview.")}</p>
+  return <div className="mt-5 scroll-mt-4" id="recommendations">
+    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Your results")}</p><h3 className="mt-2 font-display text-2xl tracking-tight sm:text-3xl">{t("Hairstyles worth trying first")}</h3></div><div className="max-w-md"><p className="text-sm leading-6 text-ink/50">{t("We considered your visible face proportions and current hair—not just what is trending.")}</p><a href="#discovery-heading" className="mt-2 inline-flex text-xs font-bold text-coral hover:text-ink">{t("Change method ↑")}</a></div></div>
+        <p className="mt-2 text-xs text-ink/45">{t("Select a match to generate its preview.")}</p>
     <div className="mt-3 grid gap-3 lg:grid-cols-3">{analysis.recommendations.map((item, index) => {
       const catalogStyle = STARTER_HAIRSTYLES.find((style) => style.slug === item.styleSlug || style.name === item.name);
       const styleSlug = item.styleSlug ?? catalogStyle?.slug;
