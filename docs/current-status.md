@@ -2,6 +2,22 @@
 
 Last updated: 2026-12-20
 
+## Admin dashboard, phase 1 — 2026-12-20
+
+- New pages under `/admin`, gated by the same admin account as stylist review (`MARKETPLACE_ADMIN_CLERK_IDS`, already set in production). Non-admins get a 404, and every query in `convex/admin.ts` checks the admin again.
+  - Overview: today, 7-day or 30-day totals, the funnel, and a daily trend.
+  - Users: a paginated list and a detail page with the account's selfies, reference and side photos, look reports, every preview image with the user's quality feedback, orders and the credit ledger. The email is read from Clerk on each view.
+  - Orders and revenue.
+  - Generation quality and AI cost: by task and by model, recent failures, and users' quality feedback.
+- The user decided that the admin can see user photos and previews, the privacy policy is not changed, and views are not logged. See `docs/admin-dashboard-plan.md`.
+- `modelUsage.estimatedCostUsd` is not written yet, so each successful image is costed at the US$0.058 estimate. Analyses are not costed.
+- The stylist review page now sits inside the admin layout.
+- Verification:
+  - `pnpm verify` passed (191 tests). `tests/admin.test.ts` covers the access checks and the totals.
+  - Locally, signed-out requests to every admin page returned 404.
+  - The page layouts were checked with temporary fixture data at desktop and 375px widths; the fixture was removed afterwards.
+  - Real production data was not viewed.
+
 ## Navigation and paused stylist recruitment — 2026-12-20
 
 - Stylist recruitment is paused. Changes:

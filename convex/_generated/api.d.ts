@@ -9,12 +9,14 @@
  */
 
 import type * as acquisitions from "../acquisitions.js";
+import type * as admin from "../admin.js";
 import type * as advisor from "../advisor.js";
 import type * as anonymousVotes from "../anonymousVotes.js";
 import type * as bookingCore from "../bookingCore.js";
 import type * as bookingLifecycle from "../bookingLifecycle.js";
 import type * as crons from "../crons.js";
 import type * as generationQuota from "../generationQuota.js";
+import type * as generationSubject from "../generationSubject.js";
 import type * as generations from "../generations.js";
 import type * as hairRequests from "../hairRequests.js";
 import type * as hairstyleCatalog from "../hairstyleCatalog.js";
@@ -52,12 +54,14 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   acquisitions: typeof acquisitions;
+  admin: typeof admin;
   advisor: typeof advisor;
   anonymousVotes: typeof anonymousVotes;
   bookingCore: typeof bookingCore;
   bookingLifecycle: typeof bookingLifecycle;
   crons: typeof crons;
   generationQuota: typeof generationQuota;
+  generationSubject: typeof generationSubject;
   generations: typeof generations;
   hairRequests: typeof hairRequests;
   hairstyleCatalog: typeof hairstyleCatalog;
