@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-20
 
+## Credit purchase flow after the look advisor — 2026-12-20
+
+- Payment success now says how many credits arrived and the new total, notes that the selfie and previews are kept, and leads back to the try-on board on the homepage (`/#try-on`) with a secondary link to saved looks. Before, it linked to `/upload`, which always starts with a new selfie and looked like the user's work had gone.
+- When a preview is refused for lack of credits (HTTP 402), step 3 shows a "Buy a credit pack" link next to the message.
+- The sign-in link on the pricing page returns to the pricing page after sign-in.
+- Signed-in visitors on `/upload` see a link back to their saved report and previews.
+- Copy now says one credit pays for one preview: makeup, hairstyle, hairstyle + makeup combination, reference transfer or side view. Look analyses are free (3 per day). This covers the pricing page, credit packs, the quota notice, the English and Chinese terms, and the pricing and upload SEO text. The daily analysis limit message now says "look analyses".
+- Verification: `pnpm verify` passed (187 tests). Checked locally with stubbed payment responses in the browser (no request reached WeChat): the success dialog, the new total and the board link. A stubbed 402 response showed the buy link in step 3. A real WeChat payment was not repeated.
+
 ## Try-on board: hairstyle, makeup and combined results — 2026-12-20
 
 - Design: `docs/try-on-board-design.md`. Step 3 now shows a board instead of one result: Original, Hairstyle, Makeup and Hairstyle + makeup (masculine: Original and Hairstyle). Trying a hairstyle no longer hides the makeup result, and the reverse.

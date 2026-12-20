@@ -7,7 +7,7 @@ import Link from "@/components/localized-link";
 import { CREDIT_PRODUCTS, formatPrice, type CreditProduct } from "../../shared/credits";
 
 type Checkout = { outTradeNo: string; qrSvg: string; credits: number; amount: number; currency: "CNY" | "USD"; expiresAt: number };
-type Phase = { kind: "idle" } | { kind: "starting"; productId: string } | { kind: "paying"; checkout: Checkout } | { kind: "paid"; credits: number } | { kind: "error"; message: string; signIn?: boolean };
+type Phase = { kind: "idle" } | { kind: "starting"; productId: string } | { kind: "paying"; checkout: Checkout } | { kind: "paid"; credits: number; balance?: number } | { kind: "error"; message: string; signIn?: boolean };
 
 export function CreditPacks() {
   const { locale } = useI18n();
@@ -42,7 +42,13 @@ export function CreditPacks() {
         // Ask WeChat directly every other poll in case its notification is late.
         const response = await fetch(`/api/payments/orders/${paying.outTradeNo}${polls % 2 === 0 ? "?sync=1" : ""}`, { cache: "no-store" });
         const order = response.ok ? await response.json() : null;
-        if (!cancelled && order?.status === "paid") { window.clearInterval(timer); setPhase({ kind: "paid", credits: order.credits }); }
+        if (!cancelled && order?.status === "paid") {
+          window.clearInterval(timer);
+          setPhase({ kind: "paid", credits: order.credits });
+          // Show the new total so the buyer can see the credits arrived.
+          const quota = await fetch("/api/generations/quota", { cache: "no-store" }).then((res) => res.ok ? res.json() as Promise<{ remaining: number }> : null).catch(() => null);
+          if (!cancelled && quota) setPhase({ kind: "paid", credits: order.credits, balance: quota.remaining });
+        }
       } catch { /* Keep polling; the notification still grants the credits. */ }
     }, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
@@ -53,7 +59,7 @@ export function CreditPacks() {
   const close = () => setPhase({ kind: "idle" });
   return <section aria-labelledby="credit-packs-title" className="mt-10">
     <h2 id="credit-packs-title" className="text-sm font-bold">{tr("次数包", "Credit packs")}</h2>
-    <p className="mt-2 text-sm leading-6 text-ink/60">{tr("1 次 = 1 张试发型、参考图换发型或侧面效果。购买的次数 365 天内有效，生成失败自动退回。", "1 credit = 1 try-on, reference transfer or side view. Purchased credits last 365 days; failed generations are refunded automatically.")}</p>
+    <p className="mt-2 text-sm leading-6 text-ink/60">{tr("1 次 = 1 张效果图：试妆容、试发型、发型 + 妆容合成、参考图换发型或侧面效果。形象分析不扣次数。购买的次数 365 天内有效，生成失败自动退回。", "1 credit = 1 preview: a makeup look, a hairstyle, a hairstyle + makeup combination, a reference transfer or a side view. Look analyses don't use credits. Purchased credits last 365 days; failed generations are refunded automatically.")}</p>
     <ul className="mt-5 grid gap-4 sm:grid-cols-3">{CREDIT_PRODUCTS.map(product => <li key={product.id} className={`flex flex-col rounded-3xl border bg-white p-6 ${product.featured ? "border-coral" : "border-ink/10"}`}>
       {product.featured && <span className="mb-3 self-start rounded-full bg-coral/10 px-3 py-1 text-xs font-bold text-coral">{tr("最受欢迎", "Most popular")}</span>}
       <h3 className="text-sm font-bold">{locale === "zh" ? product.nameZh : product.nameEn}</h3>
@@ -64,7 +70,7 @@ export function CreditPacks() {
       </button></div>
     </li>)}</ul>
     <p className="mt-4 text-xs leading-5 text-ink/50">{tr("未使用的次数包 7 天内可申请全额退款，已使用的不退。退款请联系 hello@newself.cc。", "Unused packs can be fully refunded within 7 days; used packs are non-refundable. Email hello@newself.cc for refunds.")} <Link href="/terms" className="underline">{tr("服务条款", "Terms")}</Link></p>
-    {phase.kind === "error" && <p role="alert" className="mt-4 rounded-xl bg-butter/50 px-4 py-3 text-sm">{phase.message} {phase.signIn && <Link href="/sign-in" className="font-semibold underline">{tr("登录", "Sign in")}</Link>}</p>}
+    {phase.kind === "error" && <p role="alert" className="mt-4 rounded-xl bg-butter/50 px-4 py-3 text-sm">{phase.message} {phase.signIn && <Link href={`/sign-in?redirect_url=${encodeURIComponent(typeof window === "undefined" ? "/pricing" : window.location.href)}`} className="font-semibold underline">{tr("登录", "Sign in")}</Link>}</p>}
     {(phase.kind === "paying" || phase.kind === "paid") && <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-5" onKeyDown={event => { if (event.key === "Escape") close(); }}>
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="wechat-pay-title" className="relative w-full max-w-sm rounded-3xl bg-white p-7 text-center outline-none">
         <button type="button" onClick={close} className="absolute right-4 top-4 rounded-full p-1 text-ink/50 hover:text-ink" aria-label={tr("关闭", "Close")}><X className="size-5" /></button>
@@ -77,8 +83,13 @@ export function CreditPacks() {
         </> : <>
           <Check className="mx-auto size-10 text-coral" aria-hidden />
           <h3 id="wechat-pay-title" className="mt-3 text-lg font-bold">{tr("支付成功", "Payment complete")}</h3>
-          <p role="status" className="mt-2 text-sm text-ink/60">{tr(`已到账 ${phase.credits} 次生成。`, `${phase.credits} generations added to your account.`)}</p>
-          <Link href="/upload" className="button-primary mt-6 inline-flex">{tr("去试发型", "Try a hairstyle")}</Link>
+          <p role="status" className="mt-2 text-sm leading-6 text-ink/60">
+            {tr(`已到账 ${phase.credits} 次。`, `${phase.credits} credits added.`)}
+            {phase.balance !== undefined && tr(`现在共有 ${phase.balance} 次可用。`, ` You now have ${phase.balance} to use.`)}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-ink/45">{tr("试妆容、试发型、合成发型 + 妆容都可以用。你的自拍和效果图都还在。", "Use them for makeup, hairstyles and hairstyle + makeup combinations. Your selfie and previews are still there.")}</p>
+          <Link href="/#try-on" className="button-primary mt-6 inline-flex">{tr("回到效果板继续试", "Back to my try-on board")}</Link>
+          <Link href="/looks" className="mt-3 block text-xs font-semibold text-ink/50 underline-offset-2 hover:text-coral hover:underline">{tr("查看我的作品", "See my saved looks")}</Link>
         </>}
       </div>
     </div>}

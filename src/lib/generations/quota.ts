@@ -15,7 +15,7 @@ export function quotaErrorResponse(error: unknown) {
     return NextResponse.json({ code: "NO_GENERATION_CREDITS", error: "You're out of generations. Your free daily generation returns after midnight Beijing time (UTC+8), or you can buy a credit pack.", resetAt: data.resetAt }, { status: 402, headers: { "Retry-After": retryAfter(data.resetAt) } });
   }
   if (data?.code === "DAILY_ANALYSIS_LIMIT") {
-    return NextResponse.json({ code: "DAILY_ANALYSIS_LIMIT", error: "You've used today's 3 hair analyses. Try again after midnight Beijing time (UTC+8).", resetAt: data.resetAt }, { status: 429, headers: { "Retry-After": retryAfter(data.resetAt) } });
+    return NextResponse.json({ code: "DAILY_ANALYSIS_LIMIT", error: "You've used today's 3 look analyses. Try again after midnight Beijing time (UTC+8).", resetAt: data.resetAt }, { status: 429, headers: { "Retry-After": retryAfter(data.resetAt) } });
   }
   return null;
 }

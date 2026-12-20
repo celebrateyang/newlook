@@ -33,7 +33,7 @@ export function QuotaNotice({ refreshKey = "", compact = false }: { refreshKey?:
       {credits?.remaining === 0 && <>{" · "}<Link href="/pricing" className="font-semibold text-coral underline">{tr("购买次数包", "Buy a credit pack")}</Link></>}
     </p>;
   }
-  if (!credits) return <p role="status" className="mb-5 rounded-xl bg-clay/50 px-4 py-3 text-xs leading-5 text-ink/60">{tr("新账号赠送 3 次生成，每天再送 1 次。试发型、参考图和侧面效果各用 1 次，失败自动退回。", "New accounts get 3 free generations plus 1 every day. Try-ons, reference transfers and side views each use one; failures are refunded.")}</p>;
+  if (!credits) return <p role="status" className="mb-5 rounded-xl bg-clay/50 px-4 py-3 text-xs leading-5 text-ink/60">{tr("新账号赠送 3 次生成，每天再送 1 次。每张效果图（妆容、发型、合成、参考图或侧面）用 1 次，失败自动退回。", "New accounts get 3 free generations plus 1 every day. Each preview (makeup, hairstyle, combination, reference or side view) uses one; failures are refunded.")}</p>;
   const { daily, gift, paid } = credits;
   return <p role="status" className="mb-5 rounded-xl bg-clay/50 px-4 py-3 text-xs leading-5 text-ink/60">
     {tr(`剩余 ${credits.remaining} 次生成`, `${credits.remaining} generations left`)}

@@ -49,6 +49,8 @@ export function TryOnSection(props: {
   referenceStatus?: string;
   copyHairColor: boolean;
   error?: string;
+  /** The last preview was refused for lack of credits. */
+  needsCredits?: boolean;
   quotaRefreshKey: string;
   onRecommend(): void;
   onBrowse(): void;
@@ -78,7 +80,10 @@ export function TryOnSection(props: {
     </div>
 
     {props.preview && <TryOnBoard preview={props.preview} photosVisible={props.photosVisible} board={props.board} pending={props.pending} showMakeup={showKindSwitch} locked={switchBusy} onSelect={props.onSelectBoard} onOpen={props.onOpenResult} onCombine={props.onCombine} onPick={pick} />}
-    {props.error && <p role="alert" className="mt-4 rounded-xl bg-butter/55 px-4 py-3 text-sm leading-6 text-ink/70">{t(props.error)}</p>}
+    {props.error && <div role="alert" className="mt-4 rounded-xl bg-butter/55 px-4 py-3 text-sm leading-6 text-ink/70">
+      <p>{t(props.error)}</p>
+      {props.needsCredits && <p className="mt-2"><Link href="/pricing" className="font-bold text-coral underline underline-offset-2">{t("Buy a credit pack")}</Link><span className="text-ink/50">{" · "}{t("After paying you come back here, with your selfie and previews kept.")}</span></p>}
+    </div>}
 
     {showKindSwitch && <div className="mt-6 grid grid-cols-2 gap-1 rounded-2xl bg-clay/55 p-1" role="group" aria-label={t("Choose what to try on")}>
       {([["makeup", "Try makeup", <Sparkles key="m" className="size-4" />], ["hair", "Try hairstyles", <Scissors key="h" className="size-4" />]] as const).map(([value, label, icon]) => <button key={value} type="button" onClick={() => props.onKindChange(value)} aria-pressed={props.kind === value} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${props.kind === value ? "bg-coral text-white shadow-sm" : "text-ink/55 hover:bg-white/60 hover:text-ink"}`}>{icon}{t(label)}</button>)}

@@ -619,7 +619,6 @@
   "Side photo": "侧面照片",
   "New unused photos enter a 7-day cancellation window after 7 days. Older photos with incomplete links are retained. Saved preview sources and photos you choose to keep remain until you delete them.": "新照片闲置 7 天后，再提供 7 天取消清理。关联不明的旧照片继续保留。保存效果图所需的原图，以及你选择保留的照片，会保留到你主动删除。",
   "You're out of generations. Your free daily generation returns after midnight Beijing time (UTC+8), or you can buy a credit pack.": "生成次数已用完。每日免费次数会在北京时间（UTC+8）零点后恢复，也可以在价格页购买次数包。",
-  "You've used today's 3 hair analyses. Try again after midnight Beijing time (UTC+8).": "今天的 3 次形象分析已用完，请在北京时间（UTC+8）零点后再试。",
   "3 free generations, then 1 daily": "新账号送 3 次，每天再送 1 次",
   "Spring": "春季型",
   "Summer": "夏季型",
@@ -820,5 +819,9 @@
   "Your selfie": "你的自拍",
   "{style} preview on your photo": "{style}在你照片上的效果",
   "Could not combine these looks. Please try again.": "没能合成这两款，请重试。",
-  "Hairstyle result not found": "找不到这张发型效果图"
+  "Hairstyle result not found": "找不到这张发型效果图",
+  "You've used today's 3 look analyses. Try again after midnight Beijing time (UTC+8).": "今天的 3 次形象分析已用完，请在北京时间（UTC+8）零点后再试。",
+  "Buy a credit pack": "购买次数包",
+  "After paying you come back here, with your selfie and previews kept.": "付款后可以回到这里，自拍和效果图都会保留。",
+  "Back to my saved report and previews": "回到我保存的形象报告和效果图"
 }
