@@ -130,7 +130,7 @@ export function ResultDetail({ generationId }: { generationId: string }) {
   return <><div className="mx-auto max-w-7xl px-5 pb-20 pt-8 sm:px-8 lg:px-12">
     <QuotaNotice refreshKey={String(sideBusy)} />
     <div className="flex flex-col gap-5 lg:flex-row lg:items-end">
-      <Link href="/#discovery-heading" className="order-1 inline-flex w-fit items-center gap-2 text-xs font-bold uppercase tracking-wider text-ink/45 transition hover:text-ink focus-visible:text-ink lg:order-2 lg:mb-3 lg:ml-auto"><ArrowLeft className="size-4" /> {" "}{t("Back to styles")}</Link>
+      <Link href="/#try-on" className="order-1 inline-flex w-fit items-center gap-2 text-xs font-bold uppercase tracking-wider text-ink/45 transition hover:text-ink focus-visible:text-ink lg:order-2 lg:mb-3 lg:ml-auto"><ArrowLeft className="size-4" /> {" "}{t("Back to styles")}</Link>
       <div className="order-2 lg:order-1"><p className="eyebrow mb-2">{t("YOUR SELECTED LOOK")}</p><h1 className="font-display text-4xl tracking-tight sm:text-5xl">{t(data.style.name)}</h1></div>
       {!isReferenceTransfer && <a href={`/api/generations/${generationId}/bundle?locale=${locale}`} className="button-primary order-3 lg:mb-0 lg:ml-3"><Package className="size-4" /> {" "}{t("Download salon pack")}</a>}
     </div>

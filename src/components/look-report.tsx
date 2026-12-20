@@ -1,17 +1,23 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeftRight, Palette, ScanFace, Scissors, Sparkles, UserRound } from "lucide-react";
+import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { AlertTriangle, ArrowDown, ArrowRight, Palette, ScanFace, Sparkles, UserRound } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { LookAnalysis } from "@/lib/ai/look-analysis";
 import { makeupLook, paletteColor, photoLimitsColor, type Presentation } from "../../shared/look";
 
-type Tab = "color" | "features" | "makeup" | "hair" | "grooming";
+import { nextReportStep, REPORT_TABS, type ReportTab } from "@/lib/look/flow";
 
-const TAB_ORDER: Record<Presentation, Tab[]> = {
-  feminine: ["color", "features", "makeup", "hair"],
-  masculine: ["color", "features", "hair", "grooming"],
+export type { ReportTab };
+type Tab = ReportTab;
+
+const NEXT_TAB_LABELS: Record<Tab, string> = {
+  color: "Next: your colors",
+  features: "Next: your features",
+  makeup: "Next: makeup for you",
+  grooming: "Next: grooming advice",
 };
+const TRY_ON_LABEL = "Next: try hairstyles on your photo";
 
 const SEASON_LABELS = { spring: "Spring", summer: "Summer", autumn: "Autumn", winter: "Winter", unclear: "Season unclear" } as const;
 const SEASON_COPY = {
@@ -35,55 +41,56 @@ const FACE_LABELS: Record<string, string> = { oval: "Oval face", round: "Round f
 const CONFIDENCE_LABELS = { low: "Low confidence", medium: "Medium confidence", high: "High confidence" } as const;
 const SKIN_DEPTH_LABEL = "Skin depth";
 
-export function LookReport({ analysis, presentation, onPresentationChange, hairPanel }: { analysis: LookAnalysis; presentation: Presentation; onPresentationChange(next: Presentation): void; hairPanel: ReactNode }) {
+export function LookReport({ analysis, presentation, tab, onTabChange, onTryOn }: { analysis: LookAnalysis; presentation: Presentation; tab?: ReportTab; onTabChange(tab: ReportTab): void; onTryOn(): void }) {
   const { t } = useI18n();
-  const tabs = TAB_ORDER[presentation];
-  const [active, setActive] = useState<Tab>(tabs[0]);
-  const current = tabs.includes(active) ? active : tabs[0];
+  const tabs = REPORT_TABS[presentation];
+  const current = tab && tabs.includes(tab) ? tab : tabs[0];
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const baseId = useId();
-  const { look } = analysis;
-  const labels: Record<Tab, string> = { color: t("Colors"), features: t("Features"), makeup: t("Makeup"), hair: t("Hairstyles"), grooming: t("Grooming") };
-  const icons: Record<Tab, ReactNode> = { color: <Palette className="size-4" />, features: <ScanFace className="size-4" />, makeup: <Sparkles className="size-4" />, hair: <Scissors className="size-4" />, grooming: <UserRound className="size-4" /> };
+  const labels: Record<Tab, string> = { color: t("Colors"), features: t("Features"), makeup: t("Makeup"), grooming: t("Grooming") };
+  const icons: Record<Tab, ReactNode> = { color: <Palette className="size-4" />, features: <ScanFace className="size-4" />, makeup: <Sparkles className="size-4" />, grooming: <UserRound className="size-4" /> };
+
+  function select(next: Tab, focus = false) {
+    onTabChange(next);
+    if (focus) requestAnimationFrame(() => tabRefs.current[next]?.focus());
+  }
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const index = tabs.indexOf(current);
     const next = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : event.key === "ArrowLeft" ? tabs[(index - 1 + tabs.length) % tabs.length] : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : undefined;
     if (!next) return;
     event.preventDefault();
-    setActive(next);
-    tabRefs.current[next]?.focus();
+    select(next, true);
   }
 
-  const other: Presentation = presentation === "feminine" ? "masculine" : "feminine";
-  return <section id="look-report" aria-labelledby={`${baseId}-title`} className="mt-6 scroll-mt-4 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7">
-    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-      <div>
-        <p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Your look report")}</p>
-        <h2 id={`${baseId}-title`} className="mt-2 font-display text-3xl tracking-tight sm:text-4xl">{t("What suits you, from one selfie")}</h2>
-        <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
-          <span className="rounded-full bg-coral/10 px-3 py-1.5 text-coral">{t(SEASON_LABELS[look.color.season])}</span>
-          <span className="rounded-full bg-clay/60 px-3 py-1.5 text-ink/60">{t(FACE_LABELS[analysis.faceShape])}</span>
-          {look.features.eyeShape !== "unclear" && <span className="rounded-full bg-clay/60 px-3 py-1.5 text-ink/60">{t(VALUE_LABELS[look.features.eyeShape])}</span>}
-        </div>
-      </div>
-      <button type="button" onClick={() => onPresentationChange(other)} className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border border-ink/15 px-3.5 py-2 text-xs font-bold text-ink/60 transition hover:border-coral hover:text-coral">
-        <ArrowLeftRight className="size-3.5" /> {other === "masculine" ? t("Show men's advice") : t("Show women's advice")}
-      </button>
-    </div>
-
-    <div role="tablist" aria-label={t("Look report sections")} className="mt-5 grid gap-1 rounded-2xl bg-clay/55 p-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-      {tabs.map(tab => <button key={tab} ref={element => { tabRefs.current[tab] = element; }} type="button" role="tab" id={`${baseId}-tab-${tab}`} aria-controls={`${baseId}-panel-${tab}`} aria-selected={current === tab} tabIndex={current === tab ? 0 : -1} onKeyDown={onKeyDown} onClick={() => setActive(tab)} className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-1 py-2.5 text-xs font-bold transition sm:text-sm ${current === tab ? "bg-white text-coral shadow-sm" : "text-ink/50 hover:bg-white/60 hover:text-ink"}`}>
-        <span className="hidden sm:inline">{icons[tab]}</span>{labels[tab]}
+  const next = nextReportStep(presentation, current);
+  return <div className="mt-6">
+    <div role="tablist" aria-label={t("Look report sections")} className="grid gap-1 rounded-2xl bg-clay/55 p-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+      {tabs.map((item, index) => <button key={item} ref={element => { tabRefs.current[item] = element; }} type="button" role="tab" id={`${baseId}-tab-${item}`} aria-controls={`${baseId}-panel-${item}`} aria-selected={current === item} tabIndex={current === item ? 0 : -1} onKeyDown={onKeyDown} onClick={() => select(item)} className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1 py-2.5 text-xs font-bold transition sm:text-sm ${current === item ? "bg-white text-coral shadow-sm" : "text-ink/50 hover:bg-white/60 hover:text-ink"}`}>
+        <span aria-hidden="true" className="font-mono text-[10px] opacity-60">{index + 1}</span><span className="hidden sm:inline">{icons[item]}</span>{labels[item]}
       </button>)}
     </div>
 
-    {tabs.map(tab => <div key={tab} role="tabpanel" id={`${baseId}-panel-${tab}`} aria-labelledby={`${baseId}-tab-${tab}`} hidden={current !== tab} tabIndex={0} className="mt-5 focus-visible:outline-none">
-      {current === tab && (tab === "color" ? <ColorPanel analysis={analysis} /> : tab === "features" ? <FeaturesPanel analysis={analysis} /> : tab === "makeup" ? <MakeupPanel analysis={analysis} /> : tab === "grooming" ? <GroomingPanel analysis={analysis} /> : hairPanel)}
+    {tabs.map(panel => <div key={panel} role="tabpanel" id={`${baseId}-panel-${panel}`} aria-labelledby={`${baseId}-tab-${panel}`} hidden={current !== panel} tabIndex={0} className="mt-5 focus-visible:outline-none">
+      {current === panel && (panel === "color" ? <ColorPanel analysis={analysis} /> : panel === "features" ? <FeaturesPanel analysis={analysis} /> : panel === "makeup" ? <MakeupPanel analysis={analysis} onTryOn={onTryOn} /> : <GroomingPanel analysis={analysis} />)}
     </div>)}
 
-    <p className="mt-6 border-t border-ink/10 pt-4 text-xs leading-5 text-ink/40">{t("Based only on what is visible in this photo. Lighting, filters and makeup can change the result; it is styling guidance, not a professional diagnosis.")}</p>
-  </section>;
+    <div className="mt-6 flex flex-col items-stretch gap-3 border-t border-ink/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-xs leading-5 text-ink/40 sm:max-w-xl">{t("Based only on what is visible in this photo. Lighting, filters and makeup can change the result; it is styling guidance, not a professional diagnosis.")}</p>
+      {next.kind === "tab"
+        ? <button type="button" onClick={() => select(next.tab, true)} className="button-primary shrink-0">{t(NEXT_TAB_LABELS[next.tab])} <ArrowRight className="size-4" /></button>
+        : <button type="button" onClick={onTryOn} className="button-primary shrink-0">{t(TRY_ON_LABEL)} <ArrowDown className="size-4" /></button>}
+    </div>
+  </div>;
+}
+
+/** Short chips and one-line summary shown in the report header. */
+export function reportHighlights(analysis: LookAnalysis) {
+  const { look } = analysis;
+  return {
+    chips: [SEASON_LABELS[look.color.season], FACE_LABELS[analysis.faceShape], look.features.eyeShape !== "unclear" ? VALUE_LABELS[look.features.eyeShape] : undefined].filter((chip): chip is string => Boolean(chip)),
+    summary: SEASON_COPY[look.color.season],
+  };
 }
 
 function ColorPanel({ analysis }: { analysis: LookAnalysis }) {
@@ -125,14 +132,20 @@ function FeaturesPanel({ analysis }: { analysis: LookAnalysis }) {
   const { t } = useI18n();
   const { features } = analysis.look;
   const items = [["Face shape", FACE_LABELS[analysis.faceShape]], ["Eyes", VALUE_LABELS[features.eyeShape]], ["Brows", VALUE_LABELS[features.browShape]], ["Lips", VALUE_LABELS[features.lipShape]]] as const;
+  const hair = [["Hair length", analysis.hairLength], ["Density", analysis.hairDensity], ["Texture", analysis.texture], ["Thickness", analysis.thickness], ["Crown volume", analysis.crownVolume]] as const;
   return <div>
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">{items.map(([label, value]) => <div key={label} className="rounded-xl bg-clay/45 p-3"><dt className="text-[9px] font-bold uppercase tracking-wider text-ink/35">{t(label)}</dt><dd className="mt-1 text-sm font-bold">{t(value ?? "Unclear")}</dd></div>)}</dl>
     <p className="mt-4 text-sm leading-6 text-ink/65">{features.summary}</p>
     <p className="mt-3 text-sm leading-6 text-ink/55">{features.proportions}</p>
+    <div className="mt-6 border-t border-ink/10 pt-5">
+      <p className="text-sm font-bold">{t("Your hair now")}</p>
+      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">{hair.map(([label, value]) => <div key={label} className="rounded-xl bg-clay/45 p-3"><dt className="text-[9px] font-bold uppercase tracking-wider text-ink/35">{t(label)}</dt><dd className="mt-1 text-sm font-bold capitalize">{t(value)}</dd></div>)}</dl>
+      <p className="mt-3 text-sm leading-6 text-ink/55">{analysis.faceSummary}</p>
+    </div>
   </div>;
 }
 
-function MakeupPanel({ analysis }: { analysis: LookAnalysis }) {
+function MakeupPanel({ analysis, onTryOn }: { analysis: LookAnalysis; onTryOn(): void }) {
   const { t, locale } = useI18n();
   const { makeup } = analysis.look;
   const tips = [["Base", makeup.tips.base], ["Brow makeup", makeup.tips.brows], ["Eye makeup", makeup.tips.eyes], ["Cheeks", makeup.tips.cheeks], ["Lip makeup", makeup.tips.lips]] as const;
@@ -148,7 +161,7 @@ function MakeupPanel({ analysis }: { analysis: LookAnalysis }) {
         <p className="mt-3 text-sm leading-6 text-ink/65">{item.reason}</p>
       </li>;
     })}</ol>
-    <p className="mt-3 text-xs text-ink/45">{t("Makeup previews on your photo are coming soon.")}</p>
+    <p className="mt-3 text-xs leading-5 text-ink/45">{t("Makeup previews on your photo are coming soon. Hairstyle previews are ready now:")}{" "}<button type="button" onClick={onTryOn} className="font-bold text-coral underline-offset-2 hover:underline">{t("try hairstyles")}</button></p>
     <div className="mt-6"><p className="text-sm font-bold">{t("Techniques for your features")}</p>
       <dl className="mt-3 grid gap-2 sm:grid-cols-2">{tips.map(([label, value]) => <div key={label} className="rounded-xl border border-ink/10 p-4"><dt className="text-xs font-bold text-coral">{t(label)}</dt><dd className="mt-1 text-sm leading-6 text-ink/65">{value}</dd></div>)}</dl>
     </div>

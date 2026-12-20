@@ -109,3 +109,38 @@ test("report labels are translated into Chinese", () => {
   const zh = translator("zh");
   for (const label of ["Winter", "Colors", "Makeup", "Grooming", "Show men's advice", "Colors that suit you", "Light stubble", "Oval face"]) expect(zh(label)).not.toBe(label);
 });
+
+test("report tabs read in order and the last one leads to the try-on step", async () => {
+  const { REPORT_TABS, nextReportStep } = await import("../src/lib/look/flow");
+  expect(REPORT_TABS.feminine).toEqual(["color", "features", "makeup"]);
+  expect(REPORT_TABS.masculine).toEqual(["color", "features", "grooming"]);
+  expect(nextReportStep("feminine", "color")).toEqual({ kind: "tab", tab: "features" });
+  expect(nextReportStep("feminine", "features")).toEqual({ kind: "tab", tab: "makeup" });
+  expect(nextReportStep("feminine", "makeup")).toEqual({ kind: "try-on" });
+  expect(nextReportStep("masculine", "features")).toEqual({ kind: "tab", tab: "grooming" });
+  expect(nextReportStep("masculine", "grooming")).toEqual({ kind: "try-on" });
+});
+
+test("steps bar unlocks each step only after the previous one has something to show", async () => {
+  const { journeyState } = await import("../src/lib/look/flow");
+  const none = journeyState({ hasPhoto: false, hasReport: false, tryOnOpen: false, hasResult: false, atTryOn: false });
+  expect(none.current).toBe(1);
+  expect(none.unlocked).toEqual({ 1: true, 2: false, 3: false });
+  const analysing = journeyState({ hasPhoto: true, hasReport: false, tryOnOpen: false, hasResult: false, atTryOn: false });
+  expect(analysing.current).toBe(2);
+  expect(analysing.unlocked[3]).toBe(false);
+  const reading = journeyState({ hasPhoto: true, hasReport: true, tryOnOpen: true, hasResult: false, atTryOn: false });
+  expect(reading.current).toBe(2);
+  expect(reading.unlocked[3]).toBe(true);
+  expect(journeyState({ hasPhoto: true, hasReport: true, tryOnOpen: true, hasResult: false, atTryOn: true }).current).toBe(3);
+  const returning = journeyState({ hasPhoto: true, hasReport: true, tryOnOpen: true, hasResult: true, atTryOn: false });
+  expect(returning.current).toBe(2);
+  expect(returning.done).toEqual({ 1: true, 2: true, 3: true });
+});
+
+test("every new look-flow label has a Chinese translation", async () => {
+  const zh = (await import("../src/lib/i18n/zh.json")).default as Record<string, string>;
+  for (const key of ["Upload a selfie", "Look report", "Try it on", "Step {current} of 3", "Next: your features", "Next: makeup for you", "Next: grooming advice", "Next: try hairstyles on your photo", "Try looks on your photo", "Skip the report and browse hairstyles"]) {
+    expect(zh[key], key).toBeTruthy();
+  }
+});

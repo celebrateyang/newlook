@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-09
 
+## Homepage step-by-step flow — 2026-12-20
+
+- Design: `docs/look-flow-redesign.md`. The homepage and `/upload` now follow three steps shown in a sticky steps bar: upload a selfie → look report → try it on. The bar unlocks a step once the previous one has something to show and follows the scroll position (`src/lib/look/flow.ts`).
+- Before a photo: an upload card plus a "what you get" preview of the three results (fictional examples). The marketing before/after card no longer appears once a photo is chosen.
+- After a photo: one report card with the selfie as a thumbnail (enlarge, hide, upload new, back to saved look) and the report tabs. Tabs are now for reading only: feminine Colors, Features, Makeup; masculine Colors, Features, Grooming. Features also shows the current hair profile. Each tab ends with a "Next" button; the last leads to step 3. While analysing, a progress list shows the real upload stage and timed analysis lines (no percentage).
+- Step 3 "Try looks on your photo" is a separate section: compact credit balance, a makeup-coming-soon note with the suggested looks (feminine only), the try-on preview with "View full result / Try another style / Ask friends to help me choose", then Recommended / Browse library / Reference photo and the optional preferences. Generation progress and errors stay in this section instead of jumping to the page top. If the analysis fails (for example the daily limit), "Skip the report and browse hairstyles" opens step 3 without recommendations.
+- The separate returning-user "Welcome back" card is gone; returning users land on the same report and step 3 with their latest result. Header CTA now reads 新的形象分析 and links to the report; result-page "Back to styles" links to step 3.
+- Verification: `pnpm verify` passed (181 tests, including flow tests for tab order, next steps and step unlocking). New-visitor homepage and fixture states (returning with result, masculine, report without result, old record without report, skip to library) were checked locally at desktop and 375px with no horizontal overflow. Not verified locally: signed-in analysis and generation, which need production credentials.
+
 ## AI look advisor, phase 1: look report — 2026-12-19
 
 - Research and plan: `docs/makeup-advisor-research.md`, `docs/makeup-advisor-plan.md`. The homepage now positions newself as an AI look advisor (color season, features, makeup or grooming, hairstyles), Chinese market first.
