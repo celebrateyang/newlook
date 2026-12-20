@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSalonGuidePdf } from "@/lib/downloads/pdf";
-import { getOwnedGeneration, safeFilename } from "@/lib/generations/server";
+import { getOwnedHairGeneration as getOwnedGeneration, safeFilename } from "@/lib/generations/server";
 import { getAssessedSalonGuide } from "@/lib/hairstyles/salon-guides";
 
 export const runtime = "nodejs";

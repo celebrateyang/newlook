@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   owned: vi.fn(), mutation: vi.fn(), setAuth: vi.fn(), token: vi.fn(),
   send: vi.fn(), generate: vi.fn(), sign: vi.fn(),
 }));
-vi.mock("@/lib/generations/server", () => ({ getOwnedGeneration: mocks.owned }));
+vi.mock("@/lib/generations/server", () => ({ getOwnedGeneration: mocks.owned, getOwnedHairGeneration: mocks.owned }));
 vi.mock("@/lib/env", () => ({ imageGenerationEnv: () => ({ R2_BUCKET_NAME: "test", OPENAI_API_KEY: "fake", OPENAI_IMAGE_MODEL: "test" }) }));
 vi.mock("@/lib/r2/client", () => ({ createR2Client: () => ({ send: mocks.send }) }));
 vi.mock("@aws-sdk/s3-request-presigner", () => ({ getSignedUrl: mocks.sign }));

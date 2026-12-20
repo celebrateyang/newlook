@@ -8,7 +8,7 @@ import { api } from "../../../../../../convex/_generated/api";
 import { OpenAIImageEditProvider } from "@/lib/ai/providers/openai";
 import { buildHairTryOnPrompt, HAIR_TRY_ON_PROMPT_VERSION } from "@/lib/ai/prompts/hair-try-on";
 import { imageGenerationEnv } from "@/lib/env";
-import { getOwnedGeneration } from "@/lib/generations/server";
+import { getOwnedHairGeneration as getOwnedGeneration } from "@/lib/generations/server";
 import { getStarterHairstyle } from "@/lib/hairstyles/catalog";
 import { createR2Client } from "@/lib/r2/client";
 import { sideErrorMessages, type SideGenerationStage } from "@/lib/generations/side-errors";

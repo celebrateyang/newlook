@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { convertPhotoToJpeg } from "@/lib/downloads/image";
 import { createSalonGuidePdf } from "@/lib/downloads/pdf";
 import { createZip } from "@/lib/downloads/zip";
-import { getOwnedGeneration, safeFilename } from "@/lib/generations/server";
+import { getOwnedHairGeneration as getOwnedGeneration, safeFilename } from "@/lib/generations/server";
 import { getAssessedSalonGuide } from "@/lib/hairstyles/salon-guides";
 import { r2Env } from "@/lib/env";
 import { createR2Client } from "@/lib/r2/client";

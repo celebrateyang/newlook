@@ -1,6 +1,16 @@
 # newself Current Status
 
-Last updated: 2026-12-09
+Last updated: 2026-12-20
+
+## AI look advisor, phase 2: makeup previews — 2026-12-20
+
+- Feminine step 3 now opens on "Try makeup" with a switch to "Try hairstyles". The makeup picker lists the three looks the report recommends (with its reasons) and then the other five; each card shows a fictional-model example and starts a generation on the user's photo. The report's Makeup tab cards have "Try this look on my photo", which jumps to step 3 and starts it. Masculine users see hairstyles only.
+- Backend: `generations` gains optional `kind` ("hair" | "makeup") and `makeupLookSlug`; `hairstyleId` is now optional (old rows read as hair). `convex/generationSubject.ts` gives every reader (result, latest, history, polls, public shares) one name for hair or makeup. New mutation `generations.startMakeup` (ownership, look validation, credit reservation) and route `POST /api/generations/makeup` (task `makeup_try_on`, failures refund). Salon pack, guide PDF and side photo refuse makeup results (`getOwnedHairGeneration`).
+- Prompt: `src/lib/ai/prompts/makeup-try-on.ts`, version `makeup-try-on-v1`. Changes only cosmetic color and finish; forbids slimming, eye enlarging, lip reshaping, skin smoothing, age change, and hair, background or framing changes; replaces existing makeup.
+- Result page for makeup: no side view, salon pack or guide; a "How to do this look" panel with base, brows, eyes, cheeks, lips steps (`src/lib/makeup/tutorials.ts`, product types and color families, no brands) plus the report's per-feature tips.
+- Examples and quality review: `scripts/generate-makeup-examples.ts` applied all eight looks to the fictional catalog anchor (`assets/hairstyles/catalog/anchor-feminine-v1.png`). Masters are in `assets/makeup/masters/`; 768px copies are in `public/images/makeup/<slug>-v1.webp`. All eight kept face shape, eye size, lip shape, hair, background and framing. Korean glow and Japanese fresh brighten the base slightly, as those looks intend. All eight passed review.
+- Gallery and poll copy is now general (我的作品, 请朋友帮我选造型, 哪个造型最适合我？).
+- Verification: `pnpm verify` passed (185 tests, including `tests/makeup.test.ts` for prompt rules, bilingual tutorials, `startMakeup` ownership, credit reservation and refund, and hair-only route guards). Local fixture checks covered the makeup picker, the report button through the generating state to the signed-out error, a returning user's makeup result, the hair switch, and masculine (no makeup) at desktop and 375px with no horizontal overflow. Not verified: a real signed-in makeup generation on a real selfie and the makeup result page with live data; both need a production test.
 
 ## Homepage step-by-step flow — 2026-12-20
 

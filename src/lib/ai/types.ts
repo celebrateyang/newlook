@@ -1,4 +1,4 @@
-export type GenerationTask = "hair_try_on" | "reference_transfer";
+export type GenerationTask = "hair_try_on" | "reference_transfer" | "makeup_try_on";
 
 export interface ImageInput {
   bytes: Uint8Array;

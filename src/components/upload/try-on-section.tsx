@@ -4,7 +4,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { ArrowRight, Check, CheckCircle2, ImageUp, LoaderCircle, RotateCcw, Sparkles, Users, ZoomIn } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, ImageUp, LoaderCircle, RotateCcw, Scissors, Sparkles, Users, ZoomIn } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import Link from "@/components/localized-link";
 import { QuotaNotice } from "@/components/results/quota-notice";
@@ -13,10 +13,13 @@ import type { LookAnalysis } from "@/lib/ai/look-analysis";
 import { STARTER_HAIRSTYLES, type StarterHairstyleSlug } from "@/lib/hairstyles/catalog";
 import { assessFeasibility } from "@/lib/hairstyles/feasibility";
 import type { AdvisorPreferences } from "../../../shared/advisor";
-import { makeupLook, type Presentation } from "../../../shared/look";
+import { MAKEUP_LOOKS, makeupLook, type MakeupLookSlug, type Presentation } from "../../../shared/look";
 
 export type DiscoveryMode = "recommend" | "browse" | "reference";
-export type GeneratedResult = { url: string; styleName: string; styleSlug?: StarterHairstyleSlug; generationId: string };
+export type GeneratedResult = { url: string; styleName: string; styleSlug?: StarterHairstyleSlug; makeupSlug?: MakeupLookSlug; generationId: string };
+export type TryOnKind = "makeup" | "hair";
+
+export const makeupPreviewImage = (slug: string) => `/images/makeup/${slug}-v1.webp`;
 
 /** Step 3: try looks on the user's own photo. The preview appears here, next to the choices. */
 export function TryOnSection(props: {
@@ -32,7 +35,11 @@ export function TryOnSection(props: {
   preferencesChanged: boolean;
   generatedResult?: GeneratedResult;
   generatingStyle?: StarterHairstyleSlug;
+  generatingMakeup?: MakeupLookSlug;
   generationInProgress: boolean;
+  kind: TryOnKind;
+  onKindChange(kind: TryOnKind): void;
+  onGenerateMakeup(slug: MakeupLookSlug): void;
   pendingStyleName: string;
   referencePreview?: string;
   referenceBusy: boolean;
@@ -51,28 +58,26 @@ export function TryOnSection(props: {
   onCopyHairColor(value: boolean): void;
   onGenerateReference(): void;
   onOpenResult(generationId: string): void;
-  onShowMakeupTips(): void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { analysis, mode, generatedResult, generationInProgress } = props;
   const switchBusy = props.busy || props.generationInProgress;
-  const recommendedMakeup = analysis && props.presentation === "feminine" ? analysis.look.makeup.recommendations.map((item) => makeupLook(item.lookSlug)).filter((look) => look !== undefined) : [];
-  const scrollToMethods = () => document.getElementById("discovery-heading")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const showKindSwitch = props.presentation === "feminine";
+  const scrollToMethods = () => document.getElementById(props.kind === "makeup" && showKindSwitch ? "makeup-picker" : "discovery-heading")?.scrollIntoView({ behavior: "smooth", block: "start" });
   return <section id="try-on" aria-labelledby="try-on-heading" className="mt-6 scroll-mt-20 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7">
     <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
       <div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Step 3")}</p><h2 id="try-on-heading" className="mt-1 font-display text-3xl tracking-tight">{t("Try looks on your photo")}</h2></div>
       <QuotaNotice compact refreshKey={props.quotaRefreshKey} />
     </div>
 
-    {recommendedMakeup.length > 0 && <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-dashed border-ink/15 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm leading-6 text-ink/60"><span className="font-bold text-ink">{t("Makeup previews are coming soon.")}</span>{" "}{t("Your suggested looks:")}{" "}{recommendedMakeup.map((look) => locale === "zh" ? look.nameZh : look.name).join(locale === "zh" ? "、" : ", ")}</p>
-      <button type="button" onClick={props.onShowMakeupTips} className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-coral hover:text-ink">{t("See makeup techniques")} <ArrowRight className="size-3.5" /></button>
+    {showKindSwitch && <div className="mt-5 grid grid-cols-2 gap-1 rounded-2xl bg-clay/55 p-1" role="group" aria-label={t("Choose what to try on")}>
+      {([["makeup", "Try makeup", <Sparkles key="m" className="size-4" />], ["hair", "Try hairstyles", <Scissors key="h" className="size-4" />]] as const).map(([value, label, icon]) => <button key={value} type="button" onClick={() => props.onKindChange(value)} aria-pressed={props.kind === value} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${props.kind === value ? "bg-coral text-white shadow-sm" : "text-ink/55 hover:bg-white/60 hover:text-ink"}`}>{icon}{t(label)}</button>)}
     </div>}
 
-    {(generatedResult || generationInProgress) && props.preview && <TryOnResult preview={props.preview} photosVisible={props.photosVisible} result={generatedResult} inProgress={generationInProgress} pendingStyleName={props.pendingStyleName} onOpen={props.onOpenResult} onTryAnother={scrollToMethods} />}
+    {(generatedResult || generationInProgress) && props.preview && <TryOnResult preview={props.preview} photosVisible={props.photosVisible} result={generatedResult} inProgress={generationInProgress} makeupInProgress={Boolean(props.generatingMakeup)} pendingStyleName={props.pendingStyleName} onOpen={props.onOpenResult} onTryAnother={scrollToMethods} />}
     {props.error && <p role="alert" className="mt-4 rounded-xl bg-butter/55 px-4 py-3 text-sm leading-6 text-ink/70">{t(props.error)}</p>}
 
-    <div className="mt-6">
+    {props.kind === "makeup" && showKindSwitch ? <MakeupPicker analysis={analysis} generating={props.generatingMakeup} disabled={switchBusy || !props.uploadedKey} selected={generatedResult?.makeupSlug} onGenerate={props.onGenerateMakeup} /> : <div className="mt-6">
       <HairMethodSwitch mode={mode} busy={switchBusy} hasReport={Boolean(analysis)} onRecommend={props.onRecommend} onBrowse={props.onBrowse} onReference={props.onReference} />
       {mode === "recommend" && analysis && <>
         <AnalysisResult analysis={analysis} preferences={props.analysisPreferences} generatingStyle={props.generatingStyle} selectedStyle={generatedResult?.styleSlug} onGenerate={props.onGenerate} />
@@ -85,41 +90,47 @@ export function TryOnSection(props: {
       </>}
       {mode === "browse" && props.uploadedKey && <BrowseCatalog initialPresentation={props.presentation} generatingStyle={props.generatingStyle} selectedStyle={generatedResult?.styleSlug} onGenerate={props.onGenerate} />}
       {mode === "reference" && props.uploadedKey && <ReferenceTransferPanel preview={props.referencePreview} copyHairColor={props.copyHairColor} busy={props.referenceBusy} status={props.referenceStatus} onChoose={props.onChooseReference} onDrop={props.onDropReference} onCopyHairColor={props.onCopyHairColor} onGenerate={props.onGenerateReference} />}
-    </div>
+    </div>}
   </section>;
 }
 
-function TryOnResult({ preview, photosVisible, result, inProgress, pendingStyleName, onOpen, onTryAnother }: { preview: string; photosVisible: boolean; result?: GeneratedResult; inProgress: boolean; pendingStyleName: string; onOpen(generationId: string): void; onTryAnother(): void }) {
-  const { t } = useI18n();
+function TryOnResult({ preview, photosVisible, result, inProgress, makeupInProgress, pendingStyleName, onOpen, onTryAnother }: { preview: string; photosVisible: boolean; result?: GeneratedResult; inProgress: boolean; makeupInProgress: boolean; pendingStyleName: string; onOpen(generationId: string): void; onTryAnother(): void }) {
+  const { t, locale } = useI18n();
+  const isMakeup = inProgress ? makeupInProgress : Boolean(result?.makeupSlug);
+  const lookName = (slug?: string, fallback = "") => { const look = slug ? makeupLook(slug) : undefined; return look ? (locale === "zh" ? look.nameZh : look.name) : t(fallback); };
+  const pendingName = makeupInProgress ? lookName(MAKEUP_LOOKS.find((look) => look.name === pendingStyleName)?.slug, pendingStyleName) : t(pendingStyleName);
+  const resultName = result ? (result.makeupSlug ? lookName(result.makeupSlug, result.styleName) : t(result.styleName)) : "";
   const [revealed, setRevealed] = useState(false);
   const blur = photosVisible || revealed ? "" : "scale-105 blur-xl";
   return <div id="try-on-preview" className="mt-5 scroll-mt-20 rounded-2xl bg-clay/30 p-3 sm:p-4">
     <div className="grid gap-4 lg:grid-cols-[1.3fr_.7fr] lg:items-center">
       <div className="relative grid grid-cols-2 gap-1 overflow-hidden rounded-xl bg-ink/[.06]">
         <div className="relative aspect-[4/5] overflow-hidden"><Image src={preview} alt={t("Original selfie")} fill sizes="(min-width: 1024px) 30vw, 50vw" className={`object-cover object-top transition ${blur}`} unoptimized /><ImageLabel>{t("Original")}</ImageLabel></div>
-        {inProgress ? <div className="relative aspect-[4/5] overflow-hidden bg-clay" role="status" aria-live="polite" aria-label={t("Generating {style} preview", { style: t(pendingStyleName) })}>
+        {inProgress ? <div className="relative aspect-[4/5] overflow-hidden bg-clay" role="status" aria-live="polite" aria-label={t("Generating {style} preview", { style: pendingName })}>
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(242,222,163,.75),rgba(233,223,211,.92)_58%,rgba(247,244,237,.98))]" />
           <div className="absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
             <span className="grid size-11 place-items-center rounded-full bg-coral text-white"><LoaderCircle className="size-5 animate-spin" /></span>
-            <p className="mt-3 font-display text-lg leading-tight">{t("Creating")}{" "}{t(pendingStyleName)}</p>
+            <p className="mt-3 font-display text-lg leading-tight">{t("Creating")}{" "}{pendingName}</p>
             <div className="mt-3 h-1.5 w-3/4 max-w-48 overflow-hidden rounded-full bg-white/80"><span className="generation-progress block h-full w-1/2 rounded-full bg-coral" /></div>
             <p className="mt-2 text-[10px] font-semibold text-ink/45">{t("Usually about one minute")}</p>
           </div>
           <ImageLabel>{t("Generating")}</ImageLabel>
-        </div> : result && <button type="button" onClick={() => onOpen(result.generationId)} className="group relative aspect-[4/5] cursor-zoom-in overflow-hidden" aria-label={t("Open {style} full result with zoom, comparison and salon details", { style: t(result.styleName) })}>
-          <img src={result.url} alt={t("{style} hairstyle preview", { style: t(result.styleName) })} className={`size-full object-cover object-top transition duration-500 group-hover:scale-[1.03] ${blur}`} />
+        </div> : result && <button type="button" onClick={() => onOpen(result.generationId)} className="group relative aspect-[4/5] cursor-zoom-in overflow-hidden" aria-label={isMakeup ? t("Open the full {style} result with zoom, comparison and makeup steps", { style: resultName }) : t("Open {style} full result with zoom, comparison and salon details", { style: resultName })}>
+          <img src={result.url} alt={isMakeup ? t("{style} makeup preview", { style: resultName }) : t("{style} hairstyle preview", { style: resultName })} className={`size-full object-cover object-top transition duration-500 group-hover:scale-[1.03] ${blur}`} />
           <span className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-white/90 text-coral shadow-sm"><ZoomIn className="size-4" /></span>
           <ImageLabel>{t("Latest result")}</ImageLabel>
         </button>}
         {!photosVisible && !revealed && <button type="button" onClick={() => setRevealed(true)} className="absolute inset-0 z-10 m-auto h-fit w-fit rounded-full bg-white/95 px-4 py-2 text-xs font-bold shadow-lg">{t("Reveal photos")}</button>}
       </div>
       <div>
-        <p className="text-xs font-bold uppercase tracking-[.15em] text-ink/40">{inProgress ? t("Creating your preview") : t("Your try-on")}</p>
-        <h3 className="mt-1 font-display text-2xl leading-tight">{inProgress ? t(pendingStyleName) : result ? t(result.styleName) : ""}</h3>
-        <p className="mt-2 text-sm leading-6 text-ink/55">{inProgress ? t("The AI aims to change your hairstyle while retaining facial details. Check the finished preview against your original.") : t("Compare it with your original. The full result has zoom, a side-by-side view and a guide for your stylist.")}</p>
+        <p className="text-xs font-bold uppercase tracking-[.15em] text-ink/40">{inProgress ? t("Creating your preview") : isMakeup ? t("Your makeup preview") : t("Your try-on")}</p>
+        <h3 className="mt-1 font-display text-2xl leading-tight">{inProgress ? pendingName : resultName}</h3>
+        <p className="mt-2 text-sm leading-6 text-ink/55">{isMakeup
+          ? (inProgress ? t("The AI aims to change only the makeup and keep your face, skin texture and hair as photographed.") : t("Compare it with your original. The full result has zoom, a side-by-side view and step-by-step makeup instructions."))
+          : (inProgress ? t("The AI aims to change your hairstyle while retaining facial details. Check the finished preview against your original.") : t("Compare it with your original. The full result has zoom, a side-by-side view and a guide for your stylist."))}</p>
         {result && !inProgress && <div className="mt-4 grid gap-2 sm:flex sm:flex-wrap">
           <button type="button" onClick={() => onOpen(result.generationId)} className="button-primary">{t("View full result")} <ArrowRight className="size-4" /></button>
-          <button type="button" onClick={onTryAnother} className="button-secondary"><RotateCcw className="size-4" /> {t("Try another style")}</button>
+          <button type="button" onClick={onTryAnother} className="button-secondary"><RotateCcw className="size-4" /> {isMakeup ? t("Try another look") : t("Try another style")}</button>
           <Link href="/looks" className="inline-flex min-h-11 items-center justify-center gap-1.5 text-xs font-bold text-coral hover:text-ink sm:justify-start"><Users className="size-3.5" /> {t("Ask friends to help me choose")}</Link>
         </div>}
       </div>
@@ -206,6 +217,44 @@ function AnalysisResult({ analysis, preferences, generatingStyle, selectedStyle,
         <div className="mt-auto flex w-full items-end justify-between gap-3 pt-5"><span><span className="block text-[10px] font-bold uppercase tracking-[.14em] text-ink/35">{t(catalogStyle?.maintenance.toLowerCase() ?? item.maintenance)} {" "}{t("maintenance")}</span><span className="mt-1 block text-[9px] text-ink/35">{t("1 preview · ~1 min")}</span></span><span className="inline-flex items-center gap-1.5 text-xs font-bold text-coral">{isGenerating ? <><LoaderCircle className="size-3.5 animate-spin" /> {" "}{t("Generating")}</> : isSelected ? <><CheckCircle2 className="size-3.5" /> {" "}{t("Preview shown")}</> : <>{t("Try this style")}{" "}<ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" /></>}</span></div></div></div>
       </button>;
     })}</div>
+  </div>;
+}
+
+function MakeupPicker({ analysis, generating, disabled, selected, onGenerate }: { analysis?: LookAnalysis; generating?: MakeupLookSlug; disabled: boolean; selected?: MakeupLookSlug; onGenerate(slug: MakeupLookSlug): void }) {
+  const { t, locale } = useI18n();
+  const recommendations = analysis?.look.makeup.recommendations ?? [];
+  const reasonFor = (slug: string) => recommendations.find((item) => item.lookSlug === slug)?.reason;
+  const recommended = recommendations.map((item) => makeupLook(item.lookSlug)).filter((look) => look !== undefined);
+  const others = MAKEUP_LOOKS.filter((look) => !recommended.some((item) => item.slug === look.slug));
+  const card = (look: (typeof MAKEUP_LOOKS)[number], featured: boolean) => {
+    const isGenerating = generating === look.slug;
+    const isSelected = selected === look.slug;
+    const name = locale === "zh" ? look.nameZh : look.name;
+    const reason = featured ? reasonFor(look.slug) : undefined;
+    return <button key={look.slug} type="button" disabled={disabled} onClick={() => onGenerate(look.slug)} aria-label={t("Try {style} on your photo. Uses one preview and usually takes about one minute.", { style: name })} className={`group flex flex-col overflow-hidden rounded-2xl border bg-white text-left transition hover:-translate-y-0.5 hover:border-coral/55 hover:shadow-[0_12px_30px_rgba(224,102,78,.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-wait disabled:hover:translate-y-0 ${isSelected ? "border-coral ring-1 ring-coral/20" : "border-ink/10"}`}>
+      <div className="relative aspect-square overflow-hidden bg-clay">
+        <Image src={makeupPreviewImage(look.slug)} alt={t("AI example of {style} on a fictional model", { style: name })} fill sizes={featured ? "(min-width: 1024px) 30vw, 90vw" : "(min-width: 1024px) 18vw, 45vw"} className="object-cover object-[center_30%] transition duration-500 group-hover:scale-[1.03]" />
+        {isGenerating && <span className="absolute inset-0 grid place-items-center bg-ink/45 text-white"><LoaderCircle className="size-5 animate-spin" /></span>}
+        {isSelected && !isGenerating && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-coral text-white shadow-sm"><Check className="size-3.5" /></span>}
+      </div>
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
+        <h4 className={`font-bold leading-5 ${featured ? "font-display text-xl" : "text-sm"}`}>{name}</h4>
+        <p className="mt-1 text-xs leading-5 text-ink/50">{locale === "zh" ? look.summaryZh : look.summary}</p>
+        {reason && <p className="mt-2 text-xs leading-5 text-ink/65">{reason}</p>}
+        <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-bold text-coral">{isGenerating ? <><LoaderCircle className="size-3.5 animate-spin" /> {t("Generating…")}</> : isSelected ? <><CheckCircle2 className="size-3.5" /> {t("Preview shown")}</> : <>{t("Try this look")} <ArrowRight className="size-3.5" /></>}</span>
+        <span className="mt-1 text-[9px] text-ink/35">{t("1 preview · ~1 min")}</span>
+      </div>
+    </button>;
+  };
+  return <div id="makeup-picker" className="mt-6 scroll-mt-20">
+    {recommended.length > 0 && <>
+      <h3 className="font-display text-2xl tracking-tight">{t("Makeup looks worth trying first")}</h3>
+      <p className="mt-1 text-xs text-ink/45">{t("Chosen for your features and coloring. Select one to see it on your photo.")}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">{recommended.map((look) => card(look, true))}</div>
+    </>}
+    <h3 className={`text-sm font-bold ${recommended.length ? "mt-6" : ""}`}>{recommended.length ? t("More makeup looks") : t("Choose a makeup look")}</h3>
+    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{(recommended.length ? others : MAKEUP_LOOKS).map((look) => card(look, false))}</div>
+    <p className="mt-3 text-xs leading-5 text-ink/40">{t("Example images use a fictional model. The preview changes only the makeup; compare it with your original.")}</p>
   </div>;
 }
 

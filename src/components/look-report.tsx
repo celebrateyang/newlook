@@ -4,7 +4,7 @@ import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { AlertTriangle, ArrowDown, ArrowRight, Palette, ScanFace, Sparkles, UserRound } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { LookAnalysis } from "@/lib/ai/look-analysis";
-import { makeupLook, paletteColor, photoLimitsColor, type Presentation } from "../../shared/look";
+import { makeupLook, paletteColor, photoLimitsColor, type MakeupLookSlug, type Presentation } from "../../shared/look";
 
 import { nextReportStep, REPORT_TABS, type ReportTab } from "@/lib/look/flow";
 
@@ -17,7 +17,7 @@ const NEXT_TAB_LABELS: Record<Tab, string> = {
   makeup: "Next: makeup for you",
   grooming: "Next: grooming advice",
 };
-const TRY_ON_LABEL = "Next: try hairstyles on your photo";
+const TRY_ON_LABEL: Record<Presentation, string> = { feminine: "Next: try makeup on your photo", masculine: "Next: try hairstyles on your photo" };
 
 const SEASON_LABELS = { spring: "Spring", summer: "Summer", autumn: "Autumn", winter: "Winter", unclear: "Season unclear" } as const;
 const SEASON_COPY = {
@@ -41,7 +41,7 @@ const FACE_LABELS: Record<string, string> = { oval: "Oval face", round: "Round f
 const CONFIDENCE_LABELS = { low: "Low confidence", medium: "Medium confidence", high: "High confidence" } as const;
 const SKIN_DEPTH_LABEL = "Skin depth";
 
-export function LookReport({ analysis, presentation, tab, onTabChange, onTryOn }: { analysis: LookAnalysis; presentation: Presentation; tab?: ReportTab; onTabChange(tab: ReportTab): void; onTryOn(): void }) {
+export function LookReport({ analysis, presentation, tab, onTabChange, onTryOn, onTryMakeup, tryOnBusy }: { analysis: LookAnalysis; presentation: Presentation; tab?: ReportTab; onTabChange(tab: ReportTab): void; onTryOn(): void; onTryMakeup(slug: MakeupLookSlug): void; tryOnBusy: boolean }) {
   const { t } = useI18n();
   const tabs = REPORT_TABS[presentation];
   const current = tab && tabs.includes(tab) ? tab : tabs[0];
@@ -72,14 +72,14 @@ export function LookReport({ analysis, presentation, tab, onTabChange, onTryOn }
     </div>
 
     {tabs.map(panel => <div key={panel} role="tabpanel" id={`${baseId}-panel-${panel}`} aria-labelledby={`${baseId}-tab-${panel}`} hidden={current !== panel} tabIndex={0} className="mt-5 focus-visible:outline-none">
-      {current === panel && (panel === "color" ? <ColorPanel analysis={analysis} /> : panel === "features" ? <FeaturesPanel analysis={analysis} /> : panel === "makeup" ? <MakeupPanel analysis={analysis} onTryOn={onTryOn} /> : <GroomingPanel analysis={analysis} />)}
+      {current === panel && (panel === "color" ? <ColorPanel analysis={analysis} /> : panel === "features" ? <FeaturesPanel analysis={analysis} /> : panel === "makeup" ? <MakeupPanel analysis={analysis} onTryOn={onTryOn} onTryMakeup={onTryMakeup} busy={tryOnBusy} /> : <GroomingPanel analysis={analysis} />)}
     </div>)}
 
     <div className="mt-6 flex flex-col items-stretch gap-3 border-t border-ink/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-xs leading-5 text-ink/40 sm:max-w-xl">{t("Based only on what is visible in this photo. Lighting, filters and makeup can change the result; it is styling guidance, not a professional diagnosis.")}</p>
       {next.kind === "tab"
         ? <button type="button" onClick={() => select(next.tab, true)} className="button-primary shrink-0">{t(NEXT_TAB_LABELS[next.tab])} <ArrowRight className="size-4" /></button>
-        : <button type="button" onClick={onTryOn} className="button-primary shrink-0">{t(TRY_ON_LABEL)} <ArrowDown className="size-4" /></button>}
+        : <button type="button" onClick={onTryOn} className="button-primary shrink-0">{t(TRY_ON_LABEL[presentation])} <ArrowDown className="size-4" /></button>}
     </div>
   </div>;
 }
@@ -145,7 +145,7 @@ function FeaturesPanel({ analysis }: { analysis: LookAnalysis }) {
   </div>;
 }
 
-function MakeupPanel({ analysis, onTryOn }: { analysis: LookAnalysis; onTryOn(): void }) {
+function MakeupPanel({ analysis, onTryOn, onTryMakeup, busy }: { analysis: LookAnalysis; onTryOn(): void; onTryMakeup(slug: MakeupLookSlug): void; busy: boolean }) {
   const { t, locale } = useI18n();
   const { makeup } = analysis.look;
   const tips = [["Base", makeup.tips.base], ["Brow makeup", makeup.tips.brows], ["Eye makeup", makeup.tips.eyes], ["Cheeks", makeup.tips.cheeks], ["Lip makeup", makeup.tips.lips]] as const;
@@ -159,9 +159,10 @@ function MakeupPanel({ analysis, onTryOn }: { analysis: LookAnalysis; onTryOn():
         <h3 className="mt-3 font-display text-2xl">{locale === "zh" ? look.nameZh : look.name}</h3>
         <p className="mt-1 text-xs leading-5 text-ink/45">{locale === "zh" ? look.summaryZh : look.summary}</p>
         <p className="mt-3 text-sm leading-6 text-ink/65">{item.reason}</p>
+        <button type="button" disabled={busy} onClick={() => onTryMakeup(look.slug)} className="mt-auto inline-flex min-h-11 items-center gap-1.5 pt-4 text-sm font-bold text-coral transition hover:text-ink disabled:cursor-wait disabled:opacity-50"><Sparkles className="size-4" /> {t("Try this look on my photo")}</button>
       </li>;
     })}</ol>
-    <p className="mt-3 text-xs leading-5 text-ink/45">{t("Makeup previews on your photo are coming soon. Hairstyle previews are ready now:")}{" "}<button type="button" onClick={onTryOn} className="font-bold text-coral underline-offset-2 hover:underline">{t("try hairstyles")}</button></p>
+    <p className="mt-3 text-xs leading-5 text-ink/45">{t("Each preview uses 1 generation.")}{" "}<button type="button" onClick={onTryOn} className="font-bold text-coral underline-offset-2 hover:underline">{t("See all makeup looks")}</button></p>
     <div className="mt-6"><p className="text-sm font-bold">{t("Techniques for your features")}</p>
       <dl className="mt-3 grid gap-2 sm:grid-cols-2">{tips.map(([label, value]) => <div key={label} className="rounded-xl border border-ink/10 p-4"><dt className="text-xs font-bold text-coral">{t(label)}</dt><dd className="mt-1 text-sm leading-6 text-ink/65">{value}</dd></div>)}</dl>
     </div>

@@ -21,6 +21,8 @@ export type HomeHistory = {
   generationId?: string;
   styleName?: string;
   styleSlug?: string;
+  /** Set when the latest result is a makeup look rather than a hairstyle. */
+  makeupLookSlug?: string;
   /** Latest look report saved for this selfie, when one exists. */
   report?: { consultationId: string; analysis: LookAnalysis; preferences: AdvisorPreferences; presentation?: Presentation };
 };
@@ -63,8 +65,9 @@ export async function getHomeHistory(): Promise<HomeHistory | undefined> {
     sourceHeight: history.upload.height,
     resultUrl,
     generationId: history.generation?._id,
-    styleName: history.hairstyle?.nameEn,
+    styleName: history.subject?.name ?? history.hairstyle?.nameEn,
     styleSlug: history.hairstyle?.slug,
+    makeupLookSlug: history.subject?.makeupLookSlug,
     report: report?.analysis.look ? {
       consultationId: report.consultationId,
       analysis: report.analysis as LookAnalysis,

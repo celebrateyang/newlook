@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ gene
   const view = result.view ?? "front";
   return new Response(Buffer.from(bytes), { headers: {
     "Content-Type": "image/jpeg",
-    "Content-Disposition": `attachment; filename="${safeFilename(owned.data.hairstyle.nameEn)}-${view}.jpg"`,
+    "Content-Disposition": `attachment; filename="${safeFilename(owned.data.subject.name)}-${view}.jpg"`,
     "Cache-Control": "private, no-store",
   } });
 }

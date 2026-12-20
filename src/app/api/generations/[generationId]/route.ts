@@ -6,6 +6,8 @@ import { getAssessedSalonGuide } from "@/lib/hairstyles/salon-guides";
 import { r2Env } from "@/lib/env";
 import { createR2Client } from "@/lib/r2/client";
 import { getLocale } from "@/lib/i18n/server";
+import { makeupTutorial } from "@/lib/makeup/tutorials";
+import { readAdvisorSnapshot } from "../../../../../shared/advisor";
 
 export const runtime = "nodejs";
 
@@ -26,15 +28,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ gen
     const reference = owned.data.referenceUpload ? {
       url: await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: owned.data.referenceUpload.r2Key }), { expiresIn: 3600 }),
     } : undefined;
+    const locale = await getLocale();
+    const { subject, hairstyle } = owned.data;
+    const snapshot = owned.data.assessment ? readAdvisorSnapshot(owned.data.assessment.analysisJson, owned.data.assessment.preferencesJson) : undefined;
+    const makeup = subject.kind === "makeup" && subject.makeupLookSlug ? makeupTutorial(subject.makeupLookSlug, locale === "zh" ? "zh" : "en") : undefined;
     return NextResponse.json({
       generationId,
       status: owned.data.generation.status,
-      style: { slug: owned.data.hairstyle.slug, name: owned.data.hairstyle.nameEn },
+      kind: subject.kind,
+      style: { slug: hairstyle?.slug ?? subject.makeupLookSlug ?? "", name: subject.name, nameZh: subject.nameZh },
       source: { width: owned.data.upload.width, height: owned.data.upload.height },
       sourceUrl: await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: owned.data.upload.r2Key }), { expiresIn: 900 }),
       reference,
       views,
-      guide: getAssessedSalonGuide(owned.data.hairstyle.slug, await getLocale(), owned.data.assessment),
+      guide: hairstyle ? getAssessedSalonGuide(hairstyle.slug, locale, owned.data.assessment) : undefined,
+      makeup: makeup ? { ...makeup, personalTips: snapshot?.analysis.look?.makeup.tips } : undefined,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Could not load generation", error);

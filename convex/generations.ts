@@ -5,6 +5,8 @@ import { emptyCredits, readCredits, refundReservation, reserveGeneration, settle
 import { paginationOptsValidator } from "convex/server";
 import { queueMediaDeletion } from "./privacy";
 import { removeRequestMedia } from "./marketplaceMediaHelpers";
+import { generationSubject } from "./generationSubject";
+import { makeupLook } from "../shared/look";
 
 async function requireIdentity(ctx: { auth: { getUserIdentity(): Promise<{ subject: string } | null> } }) {
   const identity = await ctx.auth.getUserIdentity();
@@ -80,8 +82,31 @@ export const startReference = mutation({
   },
 });
 
+export const startMakeup = mutation({
+  args: { uploadKey: v.string(), lookSlug: v.string(), provider: v.string(), model: v.string(), promptVersion: v.string(), advisorSessionId: v.optional(v.id("advisorSessions")) },
+  handler: async (ctx, args) => {
+    const identity = await requireIdentity(ctx);
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject)).unique();
+    if (!user) throw new Error("User profile not found");
+    const upload = await ctx.db.query("uploads").withIndex("by_r2_key", (q) => q.eq("r2Key", args.uploadKey)).unique();
+    if (!upload || upload.userId !== user._id || upload.type !== "original") throw new Error("Upload not found");
+    if (args.advisorSessionId) {
+      const assessment = await ctx.db.get(args.advisorSessionId);
+      if (!assessment || assessment.userId !== user._id || assessment.uploadId !== upload._id) throw new Error("Assessment not found");
+    }
+    if (!makeupLook(args.lookSlug)) throw new Error("Unsupported makeup look");
+    const creditEntryId = await reserveGeneration(ctx, user._id);
+    const generationId = await ctx.db.insert("generations", {
+      userId: user._id, uploadId: upload._id, kind: "makeup", makeupLookSlug: args.lookSlug, advisorSessionId: args.advisorSessionId, provider: args.provider,
+      model: args.model, promptVersion: args.promptVersion, status: "processing", creditsUsed: 1, creditEntryId, createdAt: Date.now(),
+    });
+    await ctx.db.patch(creditEntryId, { relatedGenerationId: generationId });
+    return generationId;
+  },
+});
+
 export const complete = mutation({
-  args: { generationId: v.id("generations"), r2Keys: v.array(v.string()), view: v.optional(v.union(v.literal("front"), v.literal("side"))), durationMs: v.number(), providerRequestId: v.optional(v.string()), taskType: v.optional(v.union(v.literal("hair_try_on"), v.literal("reference_transfer"))) },
+  args: { generationId: v.id("generations"), r2Keys: v.array(v.string()), view: v.optional(v.union(v.literal("front"), v.literal("side"))), durationMs: v.number(), providerRequestId: v.optional(v.string()), taskType: v.optional(v.union(v.literal("hair_try_on"), v.literal("reference_transfer"), v.literal("makeup_try_on"))) },
   handler: async (ctx, args) => {
     const identity = await requireIdentity(ctx);
     const generation = await ctx.db.get(args.generationId);
@@ -150,6 +175,7 @@ export const startSide = mutation({
     const generation = await ctx.db.get(args.generationId);
     const user = generation ? await ctx.db.get(generation.userId) : null;
     if (!generation || !user || user.clerkId !== identity.subject || generation.status !== "completed") throw new Error("Result not found");
+    if (generation.kind === "makeup") throw new Error("Side views are only available for hairstyles");
     const upload = await ctx.db.query("uploads").withIndex("by_r2_key", q => q.eq("r2Key", args.uploadKey)).unique();
     if (!upload || upload.userId !== user._id || upload.type !== "side") throw new Error("Side upload not found");
     const creditEntryId = await reserveGeneration(ctx, user._id);
@@ -177,9 +203,10 @@ export const getMine = query({
     if (!generation) return null;
     const user = await ctx.db.get(generation.userId);
     if (!user || user.clerkId !== identity.subject) return null;
-    const hairstyle = await ctx.db.get(generation.hairstyleId);
+    const subject = await generationSubject(ctx, generation);
+    const hairstyle = subject.hairstyle;
     const upload = await ctx.db.get(generation.uploadId);
-    if (!hairstyle || !upload || upload.userId !== user._id) return null;
+    if ((subject.kind === "hair" && !hairstyle) || (subject.kind === "makeup" && !subject.makeupLookSlug) || !upload || upload.userId !== user._id) return null;
     const [results, referenceUpload] = await Promise.all([
       ctx.db.query("generationResults").withIndex("by_generation", (q) => q.eq("generationId", args.generationId)).collect(),
       generation.referenceUploadId ? ctx.db.get(generation.referenceUploadId) : Promise.resolve(null),
@@ -190,7 +217,7 @@ export const getMine = query({
       const source = result.sideUploadId ? await ctx.db.get(result.sideUploadId) : null;
       return source?.userId === user._id && source.type === "side" ? { resultId: result._id, r2Key: source.r2Key } : null;
     }))).filter((source): source is { resultId: typeof results[number]["_id"]; r2Key: string } => source !== null);
-    return { generation, hairstyle, upload, referenceUpload, results, sideSources, assessment: assessment?.userId === user._id && assessment.uploadId === upload._id ? assessment : null };
+    return { generation, subject, hairstyle, upload, referenceUpload, results, sideSources, assessment: assessment?.userId === user._id && assessment.uploadId === upload._id ? assessment : null };
   },
 });
 
@@ -209,16 +236,16 @@ export const latestMine = query({
       .first();
 
     if (latestGeneration) {
-      const [upload, hairstyle, results] = await Promise.all([
+      const [upload, subject, results] = await Promise.all([
         ctx.db.get(latestGeneration.uploadId),
-        ctx.db.get(latestGeneration.hairstyleId),
+        generationSubject(ctx, latestGeneration),
         ctx.db.query("generationResults").withIndex("by_generation", (q) => q.eq("generationId", latestGeneration._id)).collect(),
       ]);
       const frontResults = results.filter((result) => (result.view ?? "front") === "front");
       const result = frontResults.find((item) => item.selected)
         ?? frontResults.sort((a, b) => b.createdAt - a.createdAt)[0];
       if (upload?.userId === user._id && upload.type === "original") {
-        return { generation: latestGeneration, upload, hairstyle, result };
+        return { generation: latestGeneration, upload, hairstyle: subject.hairstyle, subject, result };
       }
     }
 
@@ -240,16 +267,16 @@ export const historyMine = query({
     if (!user) return { page: [], isDone: true, continueCursor: "" };
     const page = await ctx.db.query("generations").withIndex("by_user", q => q.eq("userId", user._id)).order("desc").filter(q => q.eq(q.field("status"), "completed")).paginate(args.paginationOpts);
     const entries = await Promise.all(page.page.map(async generation => {
-      const style = await ctx.db.get(generation.hairstyleId);
+      const subject = await generationSubject(ctx, generation);
       const results = await ctx.db.query("generationResults").withIndex("by_generation", q => q.eq("generationId", generation._id)).collect();
-      return results.filter(result => result.r2Key.startsWith(`generations/user_${user.clerkId}/gen_${generation._id}_`)).map(result => ({ resultId: result._id, generationId: generation._id, r2Key: result.r2Key, name: style?.nameEn ?? "Hairstyle", nameZh: style?.nameZh ?? "发型", view: result.view ?? "front", createdAt: result.createdAt }));
+      return results.filter(result => result.r2Key.startsWith(`generations/user_${user.clerkId}/gen_${generation._id}_`)).map(result => ({ resultId: result._id, generationId: generation._id, r2Key: result.r2Key, name: subject.name, nameZh: subject.nameZh, kind: subject.kind, view: result.view ?? "front", createdAt: result.createdAt }));
     }));
     return { ...page, page: entries.flat() };
   },
 });
 
 export const fail = mutation({
-  args: { generationId: v.id("generations"), durationMs: v.number(), errorCode: v.string(), taskType: v.optional(v.union(v.literal("hair_try_on"), v.literal("reference_transfer"))) },
+  args: { generationId: v.id("generations"), durationMs: v.number(), errorCode: v.string(), taskType: v.optional(v.union(v.literal("hair_try_on"), v.literal("reference_transfer"), v.literal("makeup_try_on"))) },
   handler: async (ctx, args) => {
     const identity = await requireIdentity(ctx);
     const generation = await ctx.db.get(args.generationId);

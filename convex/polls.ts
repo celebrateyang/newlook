@@ -2,6 +2,7 @@ import { mutation, query, type QueryCtx, type MutationCtx } from "./_generated/s
 import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { voteProof, verifyVote, limitVote } from "./anonymousVotes";
+import { generationSubject } from "./generationSubject";
 
 async function currentUser(ctx: QueryCtx | MutationCtx) {
   const identity = await ctx.auth.getUserIdentity();
@@ -15,8 +16,8 @@ async function resultData(ctx: QueryCtx | MutationCtx, resultId: Id<"generationR
   const generation = result ? await ctx.db.get(result.generationId) : null;
   const owner = await ctx.db.get(userId);
   if (!result || !generation || generation.status !== "completed" || generation.userId !== userId || !owner || !result.r2Key.startsWith(`generations/user_${owner.clerkId}/gen_${generation._id}_`)) return null;
-  const style = await ctx.db.get(generation.hairstyleId);
-  return { r2Key: result.r2Key, name: style?.nameEn ?? "Hairstyle", nameZh: style?.nameZh ?? "发型", view: result.view ?? "front" };
+  const subject = await generationSubject(ctx, generation);
+  return { r2Key: result.r2Key, name: subject.name, nameZh: subject.nameZh, view: result.view ?? "front" };
 }
 export const create = mutation({
   args: { resultIds: v.array(v.id("generationResults")), title: v.string(), token: v.string() },

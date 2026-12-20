@@ -1,4 +1,5 @@
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { generationSubject } from "./generationSubject";
 import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { voteProof, verifyVote, limitVote } from "./anonymousVotes";
@@ -55,9 +56,9 @@ export const publicResult = query({
     const result = await ctx.db.get(share.generationResultId);
     const generation = result ? await ctx.db.get(result.generationId) : null;
     if (!result || !generation || generation.status !== "completed" || generation.userId !== share.userId) return null;
-    const hairstyle = await ctx.db.get(generation.hairstyleId);
+    const subject = await generationSubject(ctx, generation);
     // Only the explicitly shared output is public. Never include source uploads or account data.
-    return { name: hairstyle?.nameEn ?? "Hairstyle", nameZh: hairstyle?.nameZh ?? "发型", r2Key: result.r2Key, count: share.ratingCount, average: share.ratingCount ? share.ratingTotal / share.ratingCount : 0 };
+    return { name: subject.name, nameZh: subject.nameZh, r2Key: result.r2Key, count: share.ratingCount, average: share.ratingCount ? share.ratingTotal / share.ratingCount : 0 };
   },
 });
 
