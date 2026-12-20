@@ -5,6 +5,7 @@ import { api } from "../convex/_generated/api";
 import { MAKEUP_LOOKS, MAKEUP_LOOK_SLUGS } from "../shared/look";
 import { buildMakeupTryOnPrompt, MAKEUP_LOOK_PROMPTS, MAKEUP_TRY_ON_PROMPT_VERSION } from "../src/lib/ai/prompts/makeup-try-on";
 import { makeupTutorial, MAKEUP_AREAS } from "../src/lib/makeup/tutorials";
+import { addToBoard, boardFrom, boardView, selectOnBoard, type BoardItem } from "../src/lib/look/board";
 
 const modules = {
   "../convex/_generated/server.js": () => import("../convex/_generated/server"),
@@ -74,4 +75,63 @@ test("a failed makeup generation refunds its credit", async () => {
   const generationId = await owner.mutation(api.generations.startMakeup, { uploadKey: "uploads/user_owner/original_a.webp", lookSlug: "retro-hong-kong", provider: "openai", model: "test", promptVersion: MAKEUP_TRY_ON_PROMPT_VERSION });
   await owner.mutation(api.generations.fail, { generationId, durationMs: 5, errorCode: "generation_failed", taskType: "makeup_try_on" });
   expect((await owner.query(api.generations.quotaMine, {})).remaining).toBe(before);
+});
+
+test("the try-on board keeps hairstyle, makeup and combination slots apart and offers combining only for a new pair", () => {
+  const hairA: BoardItem = { generationId: "h1", kind: "hair", url: "a", name: "French Bob", styleSlug: "french-bob" };
+  const hairB: BoardItem = { generationId: "h2", kind: "hair", url: "b", name: "Long Bob", styleSlug: "long-bob" };
+  const makeup: BoardItem = { generationId: "m1", kind: "makeup", url: "c", name: "Korean glow", makeupSlug: "korean-glow" };
+  let board = addToBoard(boardFrom([]), makeup);
+  board = addToBoard(board, hairA);
+  expect(boardView(board)).toMatchObject({ hair: hairA, makeup, combo: undefined, canCombine: true, comboStale: false });
+
+  const combo: BoardItem = { generationId: "c1", kind: "combo", url: "d", name: "French Bob + Korean glow", makeupSlug: "korean-glow", baseGenerationId: "h1" };
+  board = addToBoard(board, combo);
+  expect(boardView(board)).toMatchObject({ hair: hairA, makeup, combo, canCombine: false, comboStale: false });
+
+  // A new hairstyle keeps the makeup slot and marks the old combination as the previous pair.
+  board = addToBoard(board, hairB);
+  expect(boardView(board)).toMatchObject({ hair: hairB, makeup, combo, canCombine: true, comboStale: true });
+
+  // Choosing the combination again brings back the hairstyle it was made from, free of charge.
+  board = selectOnBoard(board, "c1");
+  expect(boardView(board)).toMatchObject({ hair: hairA, makeup, combo, canCombine: false, comboStale: false });
+  expect(boardFrom([hairB, combo, hairA, makeup]).selected).toEqual({ hair: "h2", combo: "c1", makeup: "m1" });
+});
+
+async function finishedHair(t: ReturnType<typeof convexTest>, owner: ReturnType<ReturnType<typeof convexTest>["withIdentity"]>) {
+  const id = await owner.mutation(api.generations.start, { uploadKey: "uploads/user_owner/original_a.webp", styleSlug: "french-bob", provider: "openai", model: "test", promptVersion: "test" });
+  await owner.mutation(api.generations.complete, { generationId: id, r2Keys: [`generations/user_owner/gen_${id}_a.webp`], view: "front", durationMs: 10 });
+  void t;
+  return id;
+}
+
+test("combinations start only from the user's finished hairstyle results and read back on the board", async () => {
+  const { t, owner, other } = await setup();
+  const hairId = await finishedHair(t, owner);
+  const args = { lookSlug: "korean-glow", provider: "openai", model: "test", promptVersion: MAKEUP_TRY_ON_PROMPT_VERSION };
+  await expect(other.mutation(api.generations.startCombo, { ...args, hairGenerationId: hairId })).rejects.toThrow("Hairstyle result not found");
+  await expect(owner.mutation(api.generations.startCombo, { ...args, hairGenerationId: hairId, lookSlug: "glitter" })).rejects.toThrow("Unsupported makeup look");
+  const makeupId = await owner.mutation(api.generations.startMakeup, { ...args, uploadKey: "uploads/user_owner/original_a.webp" });
+  await expect(owner.mutation(api.generations.startCombo, { ...args, hairGenerationId: makeupId })).rejects.toThrow("Hairstyle result not found");
+
+  const before = (await owner.query(api.generations.quotaMine, {})).remaining;
+  const started = await owner.mutation(api.generations.startCombo, { ...args, hairGenerationId: hairId });
+  expect(started.sourceKey).toBe(`generations/user_owner/gen_${hairId}_a.webp`);
+  expect((await owner.query(api.generations.quotaMine, {})).remaining).toBe(before - 1);
+  await expect(owner.mutation(api.generations.startSide, { generationId: started.generationId, uploadKey: "x" })).rejects.toThrow();
+  await owner.mutation(api.generations.complete, { generationId: started.generationId, r2Keys: [`generations/user_owner/gen_${started.generationId}_c.webp`], view: "front", durationMs: 10, taskType: "combo_try_on" });
+  await owner.mutation(api.generations.complete, { generationId: makeupId, r2Keys: [`generations/user_owner/gen_${makeupId}_m.webp`], view: "front", durationMs: 10, taskType: "makeup_try_on" });
+
+  const mine = await owner.query(api.generations.getMine, { generationId: started.generationId });
+  expect(mine?.subject).toMatchObject({ kind: "combo", makeupLookSlug: "korean-glow", name: "French Bob + Korean dewy glow", nameZh: "法式波波头 + 韩系水光" });
+  const board = await owner.query(api.generations.boardMine, { uploadKey: "uploads/user_owner/original_a.webp" });
+  expect(board.map((item) => [item.kind, item.generationId])).toEqual(expect.arrayContaining([["combo", started.generationId], ["hair", hairId], ["makeup", makeupId]]));
+  expect(board.find((item) => item.kind === "combo")).toMatchObject({ baseGenerationId: hairId, styleSlug: "french-bob", makeupLookSlug: "korean-glow" });
+  expect(await other.query(api.generations.boardMine, { uploadKey: "uploads/user_owner/original_a.webp" })).toEqual([]);
+
+  const failed = await owner.mutation(api.generations.startCombo, { ...args, hairGenerationId: hairId });
+  const afterStart = (await owner.query(api.generations.quotaMine, {})).remaining;
+  await owner.mutation(api.generations.fail, { generationId: failed.generationId, durationMs: 5, errorCode: "generation_failed", taskType: "combo_try_on" });
+  expect((await owner.query(api.generations.quotaMine, {})).remaining).toBe(afterStart + 1);
 });

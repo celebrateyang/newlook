@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-20
 
+## Try-on board: hairstyle, makeup and combined results — 2026-12-20
+
+- Design: `docs/try-on-board-design.md`. Step 3 now shows a board instead of one result: Original, Hairstyle, Makeup and Hairstyle + makeup (masculine: Original and Hairstyle). Trying a hairstyle no longer hides the makeup result, and the reverse.
+- Combining is always the user's choice ("合成这两款 · 1 次"). It applies the shown makeup look to the shown hairstyle result: new `generations.startCombo` (the hairstyle result must be the user's, finished, and a hairstyle) and `POST /api/generations/combo` (task `combo_try_on`, same credit reservation and refund). Convex picks the source image; the browser never sends an image key. Combinations are `kind: "combo"` with `hairstyleId`, `makeupLookSlug` and `baseGenerationId`, named "hairstyle + makeup" everywhere through `generationSubject`.
+- After a hairstyle or makeup change, the old combination stays visible as "上一组搭配" with "换成当前搭配 · 1 次". Earlier results of the same selfie are listed under the board and can be put back for free; picking the old pair shows the old combination again without a new generation. Board logic: `src/lib/look/board.ts`.
+- Returning users get the whole board back: `generations.boardMine` returns up to 12 finished results of each kind for the selfie, and `HomeHistory.board` replaces the single latest result.
+- Result page for a combination: makeup steps plus the stylist guide; the salon pack and guide PDF are available, side photos are not.
+- Quality review: makeup applied on top of three fictional-model hairstyle images (French bob + Korean glow, curtain bangs + Retro Hong Kong, loose curls + bold party). Hair stayed unchanged and the face matched both the bare-face anchor and the hairstyle image. All three passed.
+- Verification: `pnpm verify` passed (187 tests, including board slot logic and `startCombo` ownership, credit and refund, and `boardMine` grouping). Local fixture checks covered an empty board, hairstyle plus makeup before combining, the combine click through the generating state to the signed-out error, the previous-pair state, putting an earlier pair back, and masculine. These were checked at desktop and 375px, with no horizontal overflow. Not verified: a real signed-in combination and the combination result page with live data.
+
 ## AI look advisor, phase 2: makeup previews — 2026-12-20
 
 - Feminine step 3 now opens on "Try makeup" with a switch to "Try hairstyles". The makeup picker lists the three looks the report recommends (with its reasons) and then the other five; each card shows a fictional-model example and starts a generation on the user's photo. The report's Makeup tab cards have "Try this look on my photo", which jumps to step 3 and starts it. Masculine users see hairstyles only.

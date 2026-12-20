@@ -18,7 +18,7 @@ type ResultView = { id: string; view: "front" | "side"; url: string; sourceUrl?:
 type ResultData = {
   generationId: string;
   status: string;
-  kind?: "hair" | "makeup";
+  kind?: "hair" | "makeup" | "combo";
   style: { slug: string; name: string; nameZh?: string };
   source: { width?: number; height?: number };
   sourceUrl?: string;
@@ -131,21 +131,24 @@ export function ResultDetail({ generationId }: { generationId: string }) {
 
   const hasSide = data.views.some((view) => view.view === "side");
   const isMakeup = data.kind === "makeup";
+  const isCombo = data.kind === "combo";
   const isReferenceTransfer = Boolean(data.reference);
-  const hairOnly = !isReferenceTransfer && !isMakeup;
+  // Side views only for plain hairstyle results; the salon pack and guide also for combinations, which carry a hairstyle.
+  const hairOnly = !isReferenceTransfer && !isMakeup && !isCombo;
+  const hasSalonGuide = !isReferenceTransfer && !isMakeup;
   const styleName = locale === "zh" && data.style.nameZh ? data.style.nameZh : t(data.style.name);
   return <><div className="mx-auto max-w-7xl px-5 pb-20 pt-8 sm:px-8 lg:px-12">
     <QuotaNotice refreshKey={String(sideBusy)} />
     <div className="flex flex-col gap-5 lg:flex-row lg:items-end">
-      <Link href="/#try-on" className="order-1 inline-flex w-fit items-center gap-2 text-xs font-bold uppercase tracking-wider text-ink/45 transition hover:text-ink focus-visible:text-ink lg:order-2 lg:mb-3 lg:ml-auto"><ArrowLeft className="size-4" /> {" "}{isMakeup ? t("Back to makeup looks") : t("Back to styles")}</Link>
+      <Link href="/#try-on" className="order-1 inline-flex w-fit items-center gap-2 text-xs font-bold uppercase tracking-wider text-ink/45 transition hover:text-ink focus-visible:text-ink lg:order-2 lg:mb-3 lg:ml-auto"><ArrowLeft className="size-4" /> {" "}{isMakeup || isCombo ? t("Back to the try-on board") : t("Back to styles")}</Link>
       <div className="order-2 lg:order-1"><p className="eyebrow mb-2">{t("YOUR SELECTED LOOK")}</p><h1 className="font-display text-4xl tracking-tight sm:text-5xl">{styleName}</h1></div>
-      {hairOnly && <a href={`/api/generations/${generationId}/bundle?locale=${locale}`} className="button-primary order-3 lg:mb-0 lg:ml-3"><Package className="size-4" /> {" "}{t("Download salon pack")}</a>}
+      {hasSalonGuide && <a href={`/api/generations/${generationId}/bundle?locale=${locale}`} className="button-primary order-3 lg:mb-0 lg:ml-3"><Package className="size-4" /> {" "}{t("Download salon pack")}</a>}
     </div>
     {error && <p role="alert" className="mt-5 rounded-xl bg-butter/60 px-4 py-3 text-sm text-ink/70">{t(error)}</p>}
 
     <div className="mt-7 grid gap-6 lg:grid-cols-[1.35fr_.65fr]">
       <section className="rounded-[1.6rem] bg-white p-4 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div className="flex rounded-full bg-clay/60 p-1"><ViewTab active={activeView === "front"} onClick={() => { setActiveView("front"); setZoom(1); }}>{t("Front")}</ViewTab>{!isMakeup && <ViewTab active={activeView === "side"} disabled={!hasSide} onClick={() => { setActiveView("side"); setZoom(1); }}>{t("Side")}</ViewTab>}</div>{active && <a className="inline-flex items-center gap-2 text-sm font-bold text-coral hover:text-ink" href={`/api/generations/${generationId}/download?resultId=${encodeURIComponent(active.id)}`}><Download className="size-4" /> {" "}{t("Download this view (JPG)")}</a>}</div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div className="flex rounded-full bg-clay/60 p-1"><ViewTab active={activeView === "front"} onClick={() => { setActiveView("front"); setZoom(1); }}>{t("Front")}</ViewTab>{hairOnly && <ViewTab active={activeView === "side"} disabled={!hasSide} onClick={() => { setActiveView("side"); setZoom(1); }}>{t("Side")}</ViewTab>}</div>{active && <a className="inline-flex items-center gap-2 text-sm font-bold text-coral hover:text-ink" href={`/api/generations/${generationId}/download?resultId=${encodeURIComponent(active.id)}`}><Download className="size-4" /> {" "}{t("Download this view (JPG)")}</a>}</div>
         {active ? <button type="button" onClick={openLightbox} className="group relative h-[min(68vh,720px)] min-h-[420px] w-full cursor-zoom-in overflow-hidden rounded-[1.2rem] bg-ink/[.06]" aria-label={t("Open image in full-screen viewer")}><img src={active.url} alt={t("{style} {view} preview", { style: styleName, view: t(active.view === "front" ? "Front" : "Side") })} className="size-full object-contain object-center" /><span className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-xs font-bold text-ink shadow-sm backdrop-blur transition group-hover:bg-coral group-hover:text-white"><Expand className="size-3.5" /> {" "}{t("Open full screen")}</span></button> : <div className="grid min-h-[420px] place-items-center rounded-[1.2rem] bg-clay/40 text-sm text-ink/45">{t("No image is available.")}</div>}
 
         {active && <ShareControls key={active.id} generationId={generationId} resultId={active.id} />}
@@ -158,12 +161,12 @@ export function ResultDetail({ generationId }: { generationId: string }) {
         </div>}
       </section>
 
-      {isMakeup ? <MakeupSteps guide={data.makeup} /> : <aside className="rounded-[1.6rem] bg-ink p-6 text-ivory shadow-[0_24px_70px_rgba(53,43,35,.14)] sm:p-7">
+      {isMakeup ? <MakeupSteps guide={data.makeup} /> : <div className="space-y-6">{isCombo && <MakeupSteps guide={data.makeup} />}<aside className="rounded-[1.6rem] bg-ink p-6 text-ivory shadow-[0_24px_70px_rgba(53,43,35,.14)] sm:p-7">
         <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("SALON GUIDE")}</p><h2 className="mt-2 font-display text-3xl">{t("What to ask for")}</h2></div><span className="grid size-10 place-items-center rounded-full bg-white/10"><Scissors className="size-4" /></span></div>
         <p className="mt-4 rounded-xl bg-white/10 p-3 text-xs leading-6">{t(data.guide?.personalized ? "Photo-based discussion plan · Confirm with your stylist" : "General style reference · No personal feasibility assessment")}</p>
         {data.guide?.assessment && <section className="mt-5 rounded-xl border border-white/15 p-4"><h3 className="font-bold">{data.guide.assessment.title}</h3><ul className="mt-3 list-disc space-y-2 pl-4 text-sm leading-6 text-ivory/75">{data.guide.assessment.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul><p className="mt-3 text-xs leading-5 text-ivory/55">{data.guide.assessment.limitations}</p></section>}
         {data.guide ? <><p className="mt-5 text-sm leading-6 text-ivory/65">{t(data.guide.overview)}</p><div className="mt-6 space-y-5">{data.guide.instructions.map((item) => <div key={`${item.label}:${item.detail}`}><p className="text-xs font-bold uppercase tracking-wider text-ivory/40">{t(item.label)}</p><p className="mt-1 text-sm leading-6 text-ivory/80">{t(item.detail)}</p></div>)}</div><div className="mt-7 grid grid-cols-2 gap-3 border-t border-white/10 pt-5"><div><p className="text-xs text-ivory/40">{t("General styling estimate")}</p><p className="mt-1 font-bold">~{data.guide.dailyStylingMinutes} {" "}{t("minutes")}</p></div><div><p className="text-xs text-ivory/40">{t("General maintenance estimate")}</p><p className="mt-1 font-bold">{t("Every")}{" "}{data.guide.maintenanceWeeks} {" "}{t("weeks")}</p></div></div><div className="mt-6 rounded-xl bg-white/[.07] p-4 text-xs leading-5 text-ivory/55"><Check className="mr-1 inline size-3.5 text-sage" /> {" "}{t("AI reference only. Your stylist should adjust measurements after assessing your actual hair.")}</div><a href={`/api/generations/${generationId}/guide?locale=${locale}`} className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/20 px-5 py-3 text-sm font-bold transition hover:bg-white hover:text-ink"><FileDown className="size-4" /> {" "}{t("Download guide PDF")}</a></> : data.reference ? <><p className="mt-5 text-sm leading-6 text-ivory/60">{t("This result transferred the hairstyle from your reference photo. A technical salon guide will require a later feasibility analysis.")}</p><div className="mt-5 overflow-hidden rounded-xl bg-white/10"><img src={data.reference.url} alt={t("Uploaded hairstyle reference")} className="max-h-72 w-full object-contain" /></div><p className="mt-3 text-xs leading-5 text-ivory/45">{t("The transfer aims to copy the hairstyle. Compare facial details with your own photo.")}</p></> : <p className="mt-5 text-sm text-ivory/60">{t("The salon guide is unavailable for this style.")}</p>}
-      </aside>}
+      </aside></div>}
     </div>
   </div>
   {lightboxOpen && active && createPortal(<div role="dialog" aria-modal="true" aria-label={t("{style} full-screen image viewer", { style: styleName })} className="fixed left-0 top-0 z-[100] flex h-dvh w-screen flex-col overflow-hidden bg-[#11110f] text-white">

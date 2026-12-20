@@ -25,7 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gen
   let refundCredit: (() => Promise<unknown>) | undefined;
   try {
     const { generationId } = await params;
-    const owned = await getOwnedGeneration(generationId);
+    const owned = await getOwnedGeneration(generationId, { hairOnly: true });
     if (owned.status === 401) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     if (owned.status === 404) return NextResponse.json({ error: "Result not found" }, { status: 404 });
     const body = requestSchema.safeParse(await request.json().catch(() => null));

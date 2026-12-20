@@ -10,6 +10,7 @@ import { createR2Client } from "@/lib/r2/client";
 import type { LookAnalysis } from "@/lib/ai/look-analysis";
 import type { AdvisorPreferences } from "../../../shared/advisor";
 import type { Presentation } from "../../../shared/look";
+import type { BoardItem } from "@/lib/look/board";
 
 export type HomeHistory = {
   sourceUrl: string;
@@ -17,12 +18,8 @@ export type HomeHistory = {
   sourceMimeType: "image/jpeg" | "image/png" | "image/webp";
   sourceWidth?: number;
   sourceHeight?: number;
-  resultUrl?: string;
-  generationId?: string;
-  styleName?: string;
-  styleSlug?: string;
-  /** Set when the latest result is a makeup look rather than a hairstyle. */
-  makeupLookSlug?: string;
+  /** Step 3 board for this selfie: hairstyle, makeup and combined results, newest first. */
+  board: BoardItem[];
   /** Latest look report saved for this selfie, when one exists. */
   report?: { consultationId: string; analysis: LookAnalysis; preferences: AdvisorPreferences; presentation?: Presentation };
 };
@@ -49,9 +46,20 @@ export async function getHomeHistory(): Promise<HomeHistory | undefined> {
     new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: history.upload.r2Key }),
     { expiresIn: 3600 },
   );
-  const resultUrl = history.result
-    ? await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: history.result.r2Key }), { expiresIn: 3600 })
-    : undefined;
+  const boardItems = await convex.query(api.generations.boardMine, { uploadKey: history.upload.r2Key }).catch((error) => {
+    console.error("Could not load the try-on board", error);
+    return [];
+  });
+  const board: BoardItem[] = await Promise.all(boardItems.map(async (item) => ({
+    generationId: item.generationId,
+    kind: item.kind,
+    url: await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: item.r2Key }), { expiresIn: 3600 }),
+    name: item.name,
+    nameZh: item.nameZh,
+    styleSlug: item.styleSlug,
+    makeupSlug: item.makeupLookSlug,
+    baseGenerationId: item.baseGenerationId,
+  })));
   const report = await convex.query(api.advisor.latestReport, { key: history.upload.r2Key }).catch((error) => {
     console.error("Could not load the latest look report", error);
     return null;
@@ -63,11 +71,7 @@ export async function getHomeHistory(): Promise<HomeHistory | undefined> {
     sourceMimeType: history.upload.mimeType as HomeHistory["sourceMimeType"],
     sourceWidth: history.upload.width,
     sourceHeight: history.upload.height,
-    resultUrl,
-    generationId: history.generation?._id,
-    styleName: history.subject?.name ?? history.hairstyle?.nameEn,
-    styleSlug: history.hairstyle?.slug,
-    makeupLookSlug: history.subject?.makeupLookSlug,
+    board,
     report: report?.analysis.look ? {
       consultationId: report.consultationId,
       analysis: report.analysis as LookAnalysis,

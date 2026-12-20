@@ -15,7 +15,8 @@ import { JourneySteps, journeyState, type JourneyStep } from "./journey-steps";
 import { UploadStart } from "./upload-start";
 import { ReportHeader } from "./report-header";
 import { AnalysisProgress } from "./analysis-progress";
-import { TryOnSection, type DiscoveryMode, type GeneratedResult, type TryOnKind } from "./try-on-section";
+import { TryOnSection, type DiscoveryMode, type PendingTryOn, type TryOnKind } from "./try-on-section";
+import { addToBoard, boardFrom, boardView, emptyBoard, selectOnBoard, type BoardItem } from "@/lib/look/board";
 
 const acceptedTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 10 * 1024 * 1024;
@@ -29,7 +30,7 @@ async function responseError(response: Response, fallback: string) {
 
 export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistory }) {
   const fetch = useLocalizedFetch();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const referenceInputRef = useRef<HTMLInputElement>(null);
@@ -58,8 +59,9 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   const [sourceMimeType, setSourceMimeType] = useState<(typeof acceptedTypes)[number] | undefined>(initialHistory?.sourceMimeType);
   const [generatingStyle, setGeneratingStyle] = useState<StarterHairstyleSlug>();
   const [generatingMakeup, setGeneratingMakeup] = useState<MakeupLookSlug>();
-  // Which try-on the step 3 shows. Returning users start where their latest result was.
-  const [tryOnKind, setTryOnKind] = useState<TryOnKind>(initialHistory?.generationId && !initialHistory.makeupLookSlug ? "hair" : "makeup");
+  const [combining, setCombining] = useState<string>();
+  // Which picker step 3 shows. Returning users start where their latest result was.
+  const [tryOnKind, setTryOnKind] = useState<TryOnKind>(initialHistory?.board[0]?.kind === "hair" ? "hair" : "makeup");
   const [referenceFile, setReferenceFile] = useState<File>();
   const [referencePreview, setReferencePreview] = useState<string>();
   const [referenceDimensions, setReferenceDimensions] = useState<{ width: number; height: number }>();
@@ -68,17 +70,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   const [referenceBusy, setReferenceBusy] = useState(false);
   const [referenceStatus, setReferenceStatus] = useState<string>();
   const [photosVisible, setPhotosVisible] = useState(true);
-  const [generatedResult, setGeneratedResult] = useState<GeneratedResult | undefined>(
-    initialHistory?.resultUrl && initialHistory.generationId
-      ? {
-          url: initialHistory.resultUrl,
-          styleName: initialHistory.styleName ?? t("Your latest hairstyle"),
-          styleSlug: STARTER_HAIRSTYLES.find((style) => style.slug === initialHistory.styleSlug)?.slug,
-          makeupSlug: initialHistory.makeupLookSlug ? makeupLook(initialHistory.makeupLookSlug)?.slug : undefined,
-          generationId: initialHistory.generationId,
-        }
-      : undefined,
-  );
+  const [board, setBoard] = useState(() => boardFrom(initialHistory?.board ?? []));
 
   useEffect(() => () => { if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => () => { if (referencePreview?.startsWith("blob:")) URL.revokeObjectURL(referencePreview); }, [referencePreview]);
@@ -103,7 +95,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   function choose(next?: File) {
     restoredSelfieRef.current = false;
     setConsultationId(undefined);
-    setError(undefined); setTryOnError(undefined); setAnalysis(undefined); setMode("recommend"); setUploadedKey(undefined); setSourceMimeType(undefined); setGeneratedResult(undefined); setStage("idle");
+    setError(undefined); setTryOnError(undefined); setAnalysis(undefined); setMode("recommend"); setUploadedKey(undefined); setSourceMimeType(undefined); setBoard(emptyBoard); setStage("idle");
     setReportTab(undefined); setAtTryOn(false); setTryOnWithoutReport(false);
     setDimensionsReady(false); autoAnalyzeRef.current = false;
     if (!next) return;
@@ -132,12 +124,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     setImageDimensions(initialHistory.sourceWidth && initialHistory.sourceHeight ? { width: initialHistory.sourceWidth, height: initialHistory.sourceHeight } : undefined);
     setUploadedKey(initialHistory.sourceKey);
     setSourceMimeType(initialHistory.sourceMimeType);
-    setGeneratedResult(initialHistory.resultUrl && initialHistory.generationId ? {
-      url: initialHistory.resultUrl,
-      styleName: initialHistory.styleName ?? t("Your latest hairstyle"),
-      styleSlug: STARTER_HAIRSTYLES.find((style) => style.slug === initialHistory.styleSlug)?.slug,
-      generationId: initialHistory.generationId,
-    } : undefined);
+    setBoard(boardFrom(initialHistory.board));
     autoAnalyzeRef.current = false;
     setAnalysis(initialHistory.report?.analysis);
     setConsultationId(initialHistory.report?.consultationId);
@@ -251,7 +238,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   }
 
   async function generateReference() {
-    if (!uploadedKey || !referenceFile || referenceBusy) return;
+    if (!uploadedKey || !referenceFile || generationInProgress) return;
     setTryOnError(undefined); setReferenceBusy(true); setAtTryOn(true);
     requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
     try {
@@ -279,7 +266,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       const result = await response.json() as { generationId: string; styleName: string; results: Array<{ url: string }> };
       const first = result.results[0];
       if (!first) throw new Error(t("The image provider returned no result"));
-      setGeneratedResult({ url: first.url, styleName: result.styleName, generationId: result.generationId });
+      showOnBoard({ generationId: result.generationId, kind: "hair", url: first.url, name: result.styleName });
       requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
     } catch (cause) {
       setTryOnError(cause instanceof Error ? cause.message : t("Reference transfer failed. Please try again."));
@@ -289,8 +276,8 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   }
 
   async function generate(styleSlug: StarterHairstyleSlug) {
-    if (!uploadedKey || generatingStyle) return;
-    setTryOnError(undefined); setGeneratingStyle(styleSlug); setAtTryOn(true);
+    if (!uploadedKey || generationInProgress) return;
+    setTryOnError(undefined); setGeneratingStyle(styleSlug); setTryOnKind("hair"); setAtTryOn(true);
     requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
     try {
       const response = await fetch("/api/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uploadKey: uploadedKey, styleSlug, consultationId }) });
@@ -298,7 +285,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       const result = await response.json() as { generationId: string; styleName: string; results: Array<{ url: string }> };
       const first = result.results[0];
       if (!first) throw new Error(t("The image provider returned no result"));
-      setGeneratedResult({ url: first.url, styleName: result.styleName, styleSlug, generationId: result.generationId });
+      showOnBoard({ generationId: result.generationId, kind: "hair", url: first.url, name: result.styleName, styleSlug });
       requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
     } catch (cause) {
       setTryOnError(cause instanceof Error ? cause.message : t("Generation failed. Please try again."));
@@ -308,7 +295,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   }
 
   async function generateMakeup(lookSlug: MakeupLookSlug) {
-    if (!uploadedKey || generatingMakeup || generatingStyle || referenceBusy) return;
+    if (!uploadedKey || generationInProgress) return;
     setTryOnError(undefined); setGeneratingMakeup(lookSlug); setTryOnKind("makeup"); setAtTryOn(true);
     requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
     try {
@@ -317,8 +304,8 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       const result = await response.json() as { generationId: string; styleName: string; results: Array<{ url: string }> };
       const first = result.results[0];
       if (!first) throw new Error(t("The image provider returned no result"));
-      setGeneratedResult({ url: first.url, styleName: result.styleName, makeupSlug: lookSlug, generationId: result.generationId });
-      requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+      const look = makeupLook(lookSlug);
+      showOnBoard({ generationId: result.generationId, kind: "makeup", url: first.url, name: look?.name ?? result.styleName, nameZh: look?.nameZh, makeupSlug: lookSlug });
     } catch (cause) {
       setTryOnError(cause instanceof Error ? cause.message : t("Generation failed. Please try again."));
     } finally {
@@ -326,12 +313,48 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     }
   }
 
+  /** Applies the makeup look shown on the board on top of the hairstyle shown on the board (one preview, started by the user). */
+  async function combine() {
+    const { hair, makeup } = boardView(board);
+    const look = makeup?.makeupSlug ? makeupLook(makeup.makeupSlug) : undefined;
+    if (!hair || !look || generationInProgress) return;
+    const hairZh = hair.nameZh ?? (locale === "zh" ? t(hair.name) : undefined);
+    setTryOnError(undefined); setCombining(`${itemName(hair)} + ${itemName(makeup!)}`); setAtTryOn(true);
+    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    try {
+      const response = await fetch("/api/generations/combo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hairGenerationId: hair.generationId, lookSlug: look.slug, consultationId }) });
+      if (!response.ok) throw new Error(await responseError(response, t("Generation failed")));
+      const result = await response.json() as { generationId: string; results: Array<{ url: string }> };
+      const first = result.results[0];
+      if (!first) throw new Error(t("The image provider returned no result"));
+      showOnBoard({
+        generationId: result.generationId, kind: "combo", url: first.url,
+        name: `${hair.name} + ${look.name}`, nameZh: hairZh ? `${hairZh} + ${look.nameZh}` : undefined,
+        styleSlug: hair.styleSlug, makeupSlug: look.slug, baseGenerationId: hair.generationId,
+      });
+    } catch (cause) {
+      setTryOnError(cause instanceof Error ? cause.message : t("Generation failed. Please try again."));
+    } finally {
+      setCombining(undefined);
+    }
+  }
+
+  function showOnBoard(item: BoardItem) {
+    setBoard((current) => addToBoard(current, item));
+    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
+  const itemName = (item: Pick<BoardItem, "name" | "nameZh">) => locale === "zh" && item.nameZh ? item.nameZh : t(item.name);
+
   const busy = stage !== "idle" && stage !== "complete";
   const uploading = stage === "authorizing" || stage === "uploading" || stage === "saving";
-  const generationInProgress = Boolean(generatingStyle || generatingMakeup || referenceBusy);
+  const generationInProgress = Boolean(generatingStyle || generatingMakeup || referenceBusy || combining);
   const workspaceBusy = busy || generationInProgress;
   const pendingLook = generatingMakeup ? makeupLook(generatingMakeup) : undefined;
-  const pendingStyleName = pendingLook ? pendingLook.name : generatingStyle ? STARTER_HAIRSTYLES.find((style) => style.slug === generatingStyle)?.name ?? "hairstyle" : t("reference hairstyle");
+  const pending: PendingTryOn | undefined = pendingLook ? { kind: "makeup", name: itemName(pendingLook) }
+    : generatingStyle ? { kind: "hair", name: t(STARTER_HAIRSTYLES.find((style) => style.slug === generatingStyle)?.name ?? "hairstyle") }
+    : referenceBusy ? { kind: "hair", name: t("reference hairstyle") }
+    : combining ? { kind: "combo", name: combining }
+    : undefined;
   const effectiveTryOnKind: TryOnKind = presentation === "masculine" ? "hair" : tryOnKind;
   const preferencesChanged = JSON.stringify(preferences) !== JSON.stringify(analysisPreferences);
   const tryOnOpen = Boolean(analysis) || (tryOnWithoutReport && Boolean(uploadedKey));
@@ -345,7 +368,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     observer.observe(target);
     return () => observer.disconnect();
   }, [tryOnOpen]);
-  const journey = journeyState({ hasPhoto: Boolean(preview), hasReport: Boolean(analysis), tryOnOpen, hasResult: Boolean(generatedResult), atTryOn });
+  const journey = journeyState({ hasPhoto: Boolean(preview), hasReport: Boolean(analysis), tryOnOpen, hasResult: board.items.length > 0, atTryOn });
   const scrollTo = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   const goToTryOn = (kind?: TryOnKind) => { if (kind) setTryOnKind(kind); setAtTryOn(true); scrollTo("try-on"); };
   function tryMakeupFromReport(lookSlug: MakeupLookSlug) {
@@ -382,10 +405,11 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       {tryOnOpen && <TryOnSection
         analysis={analysis} presentation={presentation} preview={preview} photosVisible={photosVisible} mode={mode} busy={busy} uploadedKey={uploadedKey}
         preferences={preferences} analysisPreferences={analysisPreferences} preferencesChanged={preferencesChanged}
-        generatedResult={generatedResult} generatingStyle={generatingStyle} generatingMakeup={generatingMakeup} generationInProgress={generationInProgress} pendingStyleName={pendingStyleName}
+        board={board} pending={pending} generatingStyle={generatingStyle} generatingMakeup={generatingMakeup} generationInProgress={generationInProgress}
         kind={effectiveTryOnKind} onKindChange={setTryOnKind} onGenerateMakeup={generateMakeup}
+        onSelectBoard={(id) => setBoard((current) => selectOnBoard(current, id))} onCombine={() => void combine()}
         referencePreview={referencePreview} referenceBusy={referenceBusy} referenceStatus={referenceStatus} copyHairColor={copyHairColor}
-        error={tryOnError} quotaRefreshKey={`${generatingStyle ?? ""}:${generatingMakeup ?? ""}:${referenceBusy}:${uploadedKey ?? ""}`}
+        error={tryOnError} quotaRefreshKey={`${generatingStyle ?? ""}:${generatingMakeup ?? ""}:${combining ?? ""}:${referenceBusy}:${uploadedKey ?? ""}`}
         onRecommend={() => setMode("recommend")} onBrowse={browse} onReference={reference}
         onPreferencesChange={setPreferences} onUpdateReport={analyze} onGenerate={generate}
         onChooseReference={() => referenceInputRef.current?.click()} onDropReference={chooseReference} onCopyHairColor={setCopyHairColor} onGenerateReference={generateReference}

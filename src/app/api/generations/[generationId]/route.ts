@@ -31,7 +31,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ gen
     const locale = await getLocale();
     const { subject, hairstyle } = owned.data;
     const snapshot = owned.data.assessment ? readAdvisorSnapshot(owned.data.assessment.analysisJson, owned.data.assessment.preferencesJson) : undefined;
-    const makeup = subject.kind === "makeup" && subject.makeupLookSlug ? makeupTutorial(subject.makeupLookSlug, locale === "zh" ? "zh" : "en") : undefined;
+    const makeup = subject.kind !== "hair" && subject.makeupLookSlug ? makeupTutorial(subject.makeupLookSlug, locale === "zh" ? "zh" : "en") : undefined;
     return NextResponse.json({
       generationId,
       status: owned.data.generation.status,

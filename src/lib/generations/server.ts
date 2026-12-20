@@ -18,12 +18,15 @@ export async function getOwnedGeneration(generationId: string) {
   return { status: 200 as const, session, convex, data: { ...data, upload: data.upload } };
 }
 
-/** For hairstyle-only features (salon guide, salon pack, side view): makeup results are treated as not found. */
-export async function getOwnedHairGeneration(generationId: string) {
+/**
+ * For salon features (salon guide, salon pack): makeup-only results are treated as not found.
+ * Combinations carry a hairstyle, so they keep the guide. Side views pass `{ hairOnly: true }`.
+ */
+export async function getOwnedHairGeneration(generationId: string, options: { hairOnly?: boolean } = {}) {
   const owned = await getOwnedGeneration(generationId);
   if (owned.status !== 200) return owned;
-  const { hairstyle } = owned.data;
-  if (owned.data.subject.kind !== "hair" || !hairstyle) return { status: 404 as const };
+  const { hairstyle, subject } = owned.data;
+  if (subject.kind === "makeup" || (options.hairOnly && subject.kind !== "hair") || !hairstyle) return { status: 404 as const };
   return { ...owned, data: { ...owned.data, hairstyle } };
 }
 

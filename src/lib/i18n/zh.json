@@ -805,5 +805,20 @@
   "{style} makeup preview": "{style}妆容效果图",
   "Your makeup preview": "你的妆容预览",
   "Unsupported makeup look": "不支持这款妆容",
-  "Could not generate this makeup look. Please try again.": "这款妆容没能生成，请重试。"
+  "Could not generate this makeup look. Please try again.": "这款妆容没能生成，请重试。",
+  "Back to the try-on board": "返回效果板",
+  "Choose a hairstyle": "选一款发型",
+  "Combine the current pair · 1 preview": "换成当前搭配 · 1 次",
+  "Combine these two · 1 preview": "合成这两款 · 1 次",
+  "Hairstyle + makeup": "发型 + 妆容",
+  "Open the full {style} result": "打开{style}的完整结果",
+  "Previous pair": "上一组搭配",
+  "Show {style} on the board": "把{style}放回效果板",
+  "Tap a photo for zoom, comparison and step-by-step advice.": "点开任意一张，可以放大、和原图对比，并查看分步建议。",
+  "Tried on this selfie. Tap one to put it back on the board; it doesn't use a preview.": "这张自拍试过的效果，点一张放回效果板，不扣次数。",
+  "Try one hairstyle and one makeup look, then combine them in one photo.": "先各试一款发型和妆容，就能合成到一张图里。",
+  "Your selfie": "你的自拍",
+  "{style} preview on your photo": "{style}在你照片上的效果",
+  "Could not combine these looks. Please try again.": "没能合成这两款，请重试。",
+  "Hairstyle result not found": "找不到这张发型效果图"
 }
