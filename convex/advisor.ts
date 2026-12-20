@@ -1,4 +1,5 @@
 import { mutation, query } from "./_generated/server";
+import { costFields, modelCostArg } from "./modelCost";
 import { v } from "convex/values";
 import { reserveAnalysis as reserveAnalysisQuota } from "./generationQuota";
 import { savedAnalysisSchema, advisorPreferencesSchema, ADVISOR_RULES_VERSION, readAdvisorSnapshot } from "../shared/advisor";
@@ -16,7 +17,7 @@ export const source = query({
 });
 
 export const save = mutation({
-  args: { key: v.string(), analysisJson: v.string(), preferencesJson: v.string(), locale: v.union(v.literal("en"), v.literal("zh")), model: v.string(), promptVersion: v.string(), durationMs: v.number() },
+  args: { key: v.string(), analysisJson: v.string(), preferencesJson: v.string(), locale: v.union(v.literal("en"), v.literal("zh")), model: v.string(), promptVersion: v.string(), durationMs: v.number(), cost: modelCostArg },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Unauthenticated");
@@ -28,20 +29,20 @@ export const save = mutation({
     const preferences = advisorPreferencesSchema.parse(JSON.parse(args.preferencesJson));
     const now = Date.now();
     const id = await ctx.db.insert("advisorSessions", { userId: user._id, uploadId: upload._id, analysisJson: JSON.stringify(analysis), preferencesJson: JSON.stringify(preferences), locale: args.locale, model: args.model, promptVersion: args.promptVersion, rulesVersion: ADVISOR_RULES_VERSION, createdAt: now });
-    await ctx.db.insert("modelUsage", { userId: user._id, provider: "openai", model: args.model, taskType: "hair_analysis", durationMs: args.durationMs, status: "completed", createdAt: now });
+    await ctx.db.insert("modelUsage", { userId: user._id, provider: "openai", model: args.model, taskType: "hair_analysis", durationMs: args.durationMs, status: "completed", ...costFields(args.cost), createdAt: now });
     return id;
   },
 });
 
 export const recordFailure = mutation({
-  args: { key: v.string(), model: v.string(), durationMs: v.number() },
+  args: { key: v.string(), model: v.string(), durationMs: v.number(), cost: modelCostArg },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Unauthenticated");
     const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).unique();
     const upload = await ctx.db.query("uploads").withIndex("by_r2_key", q => q.eq("r2Key", args.key)).unique();
     if (!user || !upload || upload.userId !== user._id) return;
-    await ctx.db.insert("modelUsage", { userId: user._id, provider: "openai", model: args.model, taskType: "hair_analysis", durationMs: args.durationMs, status: "failed", createdAt: Date.now() });
+    await ctx.db.insert("modelUsage", { userId: user._id, provider: "openai", model: args.model, taskType: "hair_analysis", durationMs: args.durationMs, status: "failed", ...costFields(args.cost), createdAt: Date.now() });
   },
 });
 

@@ -15,11 +15,11 @@ export default async function AdminGenerationsPage({ searchParams }: { searchPar
   return <>
     <div className="flex flex-wrap items-end justify-between gap-3"><h1 className="font-display text-3xl font-bold">{tr("生成质量与 AI 成本", "Generation quality and AI cost")}</h1><RangeSwitch path="/admin/generations" current={range} zh={zh} /></div>
 
-    <Panel title={tr("按类型", "By type")} note={tr(`AI 成本合计约 $${totalCost.toFixed(2)}，每张成功效果图约 $${images ? (totalCost / images).toFixed(3) : "—"}。没有记录实际成本时按每张图 $0.058 估算，形象分析未计价。`, `About $${totalCost.toFixed(2)} in AI cost, $${images ? (totalCost / images).toFixed(3) : "—"} per successful preview. Without a recorded cost each image is estimated at $0.058; analyses are not priced.`)}>
-      <Table empty={tr("这段时间没有调用", "No calls in this range")} head={[tr("类型", "Type"), tr("成功", "Completed"), tr("失败", "Failed"), tr("成功率", "Success"), tr("平均耗时", "Average"), tr("P90 耗时", "P90"), tr("成本", "Cost")]}
+    <Panel title={tr("按类型", "By type")} note={tr(`AI 成本合计约 $${totalCost.toFixed(2)}，每张成功效果图约 $${images ? (totalCost / images).toFixed(3) : "—"}。从 2026-12-20 起按 OpenAI 返回的实际 token 用量和官方价格计价；更早的调用没有用量记录，图片按每张 $0.058 估算，形象分析不计价。`, `About $${totalCost.toFixed(2)} in AI cost, $${images ? (totalCost / images).toFixed(3) : "—"} per successful preview. Since 2026-12-20 each call is priced from OpenAI's reported token usage at list prices; earlier images are estimated at $0.058 and earlier analyses are not priced.`)}>
+      <Table empty={tr("这段时间没有调用", "No calls in this range")} head={[tr("类型", "Type"), tr("成功", "Completed"), tr("失败", "Failed"), tr("成功率", "Success"), tr("平均耗时", "Average"), tr("P90 耗时", "P90"), tr("成本", "Cost"), tr("实际计价", "Priced from usage")]}
         rows={data.tasks.map((task) => {
           const total = task.completed + task.failed;
-          return [label.task(task.taskType), task.completed, task.failed ? <strong key="f" className="text-coral">{task.failed}</strong> : 0, total ? `${Math.round((task.completed / total) * 100)}%` : "—", seconds(task.averageMs), seconds(task.p90Ms), `$${task.costUsd.toFixed(2)}`];
+          return [label.task(task.taskType), task.completed, task.failed ? <strong key="f" className="text-coral">{task.failed}</strong> : 0, total ? `${Math.round((task.completed / total) * 100)}%` : "—", seconds(task.averageMs), seconds(task.p90Ms), `$${task.costUsd.toFixed(2)}`, `${task.recorded} / ${total}`];
         })} />
     </Panel>
 

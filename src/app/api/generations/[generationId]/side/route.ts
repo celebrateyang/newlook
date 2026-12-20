@@ -1,4 +1,5 @@
 import { quotaErrorResponse } from "@/lib/generations/quota";
+import type { ModelCost } from "../../../../../../shared/ai-pricing";
 import { randomUUID } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -23,6 +24,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ gen
   const requestId = randomUUID();
   let stage: SideGenerationStage = "authenticate";
   let refundCredit: (() => Promise<unknown>) | undefined;
+  // What the provider call cost, kept so a failure after a billed call still records it.
+  let imageCost: ModelCost | undefined;
   try {
     const { generationId } = await params;
     const owned = await getOwnedGeneration(generationId, { hairOnly: true });
@@ -49,12 +52,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ gen
     const extension = source.ContentType === "image/jpeg" ? "jpg" : source.ContentType === "image/png" ? "png" : "webp";
     const provider = new OpenAIImageEditProvider(env.OPENAI_API_KEY, env.OPENAI_IMAGE_MODEL);
     stage = "generate";
-    const results = await provider.generate({
+    const generated = await provider.generate({
       task: "hair_try_on",
       sourceImage: { bytes, mimeType: source.ContentType as "image/jpeg" | "image/png" | "image/webp", filename: `side.${extension}` },
       prompt: `${buildHairTryOnPrompt(style.prompt)} This is a real side-view photo. Preserve this exact side-view camera angle and apply the same hairstyle design consistently from the side.`,
       count: 1,
     });
+    const results = generated.images;
+    imageCost = generated.cost;
     const result = results[0];
     if (!result) throw new Error("The image provider returned no side result");
     const key = `generations/user_${owned.session.userId}/gen_${generationId}_side_${randomUUID()}.webp`;
@@ -68,7 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ gen
     const token = await owned.session.getToken({ template: "convex" });
     if (!token) throw new Error("Could not refresh the Convex authentication token");
     owned.convex.setAuth(token);
-    const resultId = await owned.convex.mutation(api.generations.appendSideResult, { generationId: owned.data.generation._id, uploadKey: body.data.uploadKey, r2Key: key, creditEntryId, durationMs: Date.now() - startedAt, providerRequestId: result.providerRequestId });
+    const resultId = await owned.convex.mutation(api.generations.appendSideResult, { cost: imageCost, generationId: owned.data.generation._id, uploadKey: body.data.uploadKey, r2Key: key, creditEntryId, durationMs: Date.now() - startedAt, providerRequestId: result.providerRequestId });
     refundCredit = undefined;
     stage = "preview";
     const url = await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: key }), { expiresIn: 3600 });

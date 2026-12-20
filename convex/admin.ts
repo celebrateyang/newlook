@@ -11,7 +11,7 @@ import { generationSubject } from "./generationSubject";
 
 const DAY = 86_400_000;
 const BEIJING_OFFSET = 8 * 3_600_000;
-/** Without a recorded cost, one image call is estimated at US$0.058 (see docs/payments-v1-design.md). */
+/** Calls made before costs were recorded (2026-12-20), or with an unpriced model, fall back to US$0.058 per image (see docs/payments-v1-design.md). */
 export const ESTIMATED_IMAGE_COST_USD = 0.058;
 export const IMAGE_TASKS = ["hair_try_on", "reference_transfer", "makeup_try_on", "combo_try_on", "hair_try_on_side"] as const;
 
@@ -24,6 +24,11 @@ type Range = "today" | "7d" | "30d";
 export function rangeStart(value: Range, now: number) {
   const days = value === "today" ? 1 : value === "7d" ? 7 : 30;
   return beijingDayStart(now) - (days - 1) * DAY;
+}
+
+/** Whether a usage row carries the cost priced from the provider's own token counts. */
+export function costRecorded(row: Pick<Doc<"modelUsage">, "estimatedCostUsd">) {
+  return row.estimatedCostUsd !== undefined;
 }
 
 export function usageCost(row: Pick<Doc<"modelUsage">, "estimatedCostUsd" | "taskType" | "status">) {
@@ -123,6 +128,8 @@ export const overview = query({
         paidOrders: paid.filter((order) => inRange(order.paidAt)).length,
         revenue: paid.filter((order) => inRange(order.paidAt)).reduce((sum, order) => sum + order.amount, 0),
         aiCostUsd: rangeUsage.reduce((sum, row) => sum + usageCost(row), 0),
+        aiCalls: rangeUsage.length,
+        aiCallsWithRecordedCost: rangeUsage.filter(costRecorded).length,
         failed: finished.filter((generation) => generation.status === "failed").length,
         finished: finished.length,
       },
@@ -238,10 +245,11 @@ export const generationStats = query({
     await requireMarketplaceAdmin(ctx);
     const since = rangeStart(args.range, Date.now());
     const usage = (await ctx.db.query("modelUsage").collect()).filter((row) => row.createdAt >= since);
-    const tasks = new Map<string, { taskType: string; completed: number; failed: number; durations: number[]; costUsd: number }>();
+    const tasks = new Map<string, { taskType: string; completed: number; failed: number; durations: number[]; costUsd: number; recorded: number }>();
     const models = new Map<string, { model: string; calls: number; costUsd: number }>();
     for (const row of usage) {
-      const task = tasks.get(row.taskType) ?? { taskType: row.taskType, completed: 0, failed: 0, durations: [], costUsd: 0 };
+      const task = tasks.get(row.taskType) ?? { taskType: row.taskType, completed: 0, failed: 0, durations: [], costUsd: 0, recorded: 0 };
+      if (costRecorded(row)) task.recorded += 1;
       if (row.status === "completed") { task.completed += 1; task.durations.push(row.durationMs); } else task.failed += 1;
       task.costUsd += usageCost(row); tasks.set(row.taskType, task);
       const model = models.get(row.model) ?? { model: row.model, calls: 0, costUsd: 0 };

@@ -1,3 +1,5 @@
+import type { ModelCost } from "../../../shared/ai-pricing";
+
 export type GenerationTask = "hair_try_on" | "reference_transfer" | "makeup_try_on";
 
 export interface ImageInput {
@@ -15,4 +17,6 @@ export interface ImageEditParams {
 }
 
 export interface ImageResult { bytes: Uint8Array; mimeType: "image/png" | "image/webp"; providerRequestId?: string; }
-export interface ImageEditProvider { readonly name: "gemini" | "flux" | "openai"; generate(params: ImageEditParams): Promise<ImageResult[]>; }
+/** One provider call: its images and, when the provider reports usage for a priced model, what the call cost. */
+export interface ImageGeneration { images: ImageResult[]; cost?: ModelCost; }
+export interface ImageEditProvider { readonly name: "gemini" | "flux" | "openai"; generate(params: ImageEditParams): Promise<ImageGeneration>; }

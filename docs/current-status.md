@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-20
 
+## Recorded AI cost per call — 2026-12-20
+
+- Every OpenAI call now stores its cost in `modelUsage`:
+  - Image edits read the response `usage` and are priced from `input_tokens_details` (text and image) and `output_tokens_details`. Without a breakdown, all input is priced at the higher image rate.
+  - Look analyses read the Responses API `usage`, with cached input priced separately.
+  - The rows store `estimatedCostUsd`, `inputTokens`, `outputTokens` and `pricingVersion`.
+- Prices are in `shared/ai-pricing.ts` (`AI_PRICING_VERSION = openai-2026-12-20`). They come from OpenAI's official model and pricing pages, checked 2026-12-20, at standard (non-batch) rates:
+  - `gpt-image-2.5-sunburst`: $5 per 1M text-input tokens, $8 per 1M image-input tokens, $30 per 1M image-output tokens.
+  - `gpt-4.1-mini`: $0.40 per 1M input tokens, $0.10 cached input, $1.60 output.
+  - When a price changes, update the table and bump the version.
+- A model missing from the table records no cost. The call logs `OpenAI image call has no priced usage`, and the admin falls back to the $0.058-per-image estimate.
+- Failures:
+  - A failure after OpenAI has answered (for example, saving the image fails, or an analysis cannot be parsed) still records the call's cost.
+  - Convex drops cost values that are out of range.
+- The admin overview and generation pages show how many calls were priced from usage and how many were estimated.
+- OpenAI marks `gpt-4.1-mini` as deprecated.
+- Verification: `pnpm verify` passed (194 tests). `tests/ai-pricing.test.ts` covers the price arithmetic and storage. Real calls have not been checked yet: the production usage fields have not been confirmed against a live call.
+
 ## Admin dashboard, phase 1 — 2026-12-20
 
 - New pages under `/admin`, gated by the same admin account as stylist review (`MARKETPLACE_ADMIN_CLERK_IDS`, already set in production). Non-admins get a 404, and every query in `convex/admin.ts` checks the admin again.

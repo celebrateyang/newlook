@@ -1,4 +1,5 @@
 import { mutation, query } from "./_generated/server";
+import { costFields, modelCostArg } from "./modelCost";
 import { v } from "convex/values";
 import { catalogDocument, hairstyleCatalog } from "./hairstyleCatalog";
 import { emptyCredits, readCredits, refundReservation, reserveGeneration, settleReservation } from "./generationQuota";
@@ -138,7 +139,7 @@ export const startCombo = mutation({
 });
 
 export const complete = mutation({
-  args: { generationId: v.id("generations"), r2Keys: v.array(v.string()), view: v.optional(v.union(v.literal("front"), v.literal("side"))), durationMs: v.number(), providerRequestId: v.optional(v.string()), taskType: v.optional(v.union(v.literal("hair_try_on"), v.literal("reference_transfer"), v.literal("makeup_try_on"), v.literal("combo_try_on"))) },
+  args: { generationId: v.id("generations"), r2Keys: v.array(v.string()), view: v.optional(v.union(v.literal("front"), v.literal("side"))), durationMs: v.number(), providerRequestId: v.optional(v.string()), cost: modelCostArg, taskType: v.optional(v.union(v.literal("hair_try_on"), v.literal("reference_transfer"), v.literal("makeup_try_on"), v.literal("combo_try_on"))) },
   handler: async (ctx, args) => {
     const identity = await requireIdentity(ctx);
     const generation = await ctx.db.get(args.generationId);
@@ -150,7 +151,7 @@ export const complete = mutation({
     for (const r2Key of args.r2Keys) await ctx.db.insert("generationResults", { generationId: args.generationId, r2Key, view: args.view ?? "front", selected: false, createdAt });
     await ctx.db.insert("modelUsage", {
       userId: generation.userId, generationId: args.generationId, provider: generation.provider, model: generation.model,
-      taskType: args.taskType ?? "hair_try_on", durationMs: args.durationMs, status: "completed", providerRequestId: args.providerRequestId, createdAt,
+      taskType: args.taskType ?? "hair_try_on", durationMs: args.durationMs, status: "completed", providerRequestId: args.providerRequestId, ...costFields(args.cost), createdAt,
     });
     if (generation.creditEntryId) await settleReservation(ctx, generation.creditEntryId, user._id);
     await ctx.db.patch(args.generationId, { status: "completed", generationTimeMs: args.durationMs, updatedAt: createdAt });
@@ -158,7 +159,7 @@ export const complete = mutation({
 });
 
 export const appendSideResult = mutation({
-  args: { generationId: v.id("generations"), uploadKey: v.string(), r2Key: v.string(), creditEntryId: v.id("creditTransactions"), durationMs: v.number(), providerRequestId: v.optional(v.string()) },
+  args: { generationId: v.id("generations"), uploadKey: v.string(), r2Key: v.string(), creditEntryId: v.id("creditTransactions"), durationMs: v.number(), providerRequestId: v.optional(v.string()), cost: modelCostArg },
   handler: async (ctx, args) => {
     const identity = await requireIdentity(ctx);
     const generation = await ctx.db.get(args.generationId);
@@ -184,7 +185,7 @@ export const appendSideResult = mutation({
     const resultId = await ctx.db.insert("generationResults", { generationId: args.generationId, r2Key: args.r2Key, sideUploadId: upload._id, view: "side", selected: false, createdAt });
     await ctx.db.insert("modelUsage", {
       userId: generation.userId, generationId: args.generationId, provider: generation.provider, model: generation.model,
-      taskType: "hair_try_on_side", durationMs: args.durationMs, status: "completed", providerRequestId: args.providerRequestId, createdAt,
+      taskType: "hair_try_on_side", durationMs: args.durationMs, status: "completed", providerRequestId: args.providerRequestId, ...costFields(args.cost), createdAt,
     });
     return resultId;
   },
@@ -341,7 +342,7 @@ export const historyMine = query({
 });
 
 export const fail = mutation({
-  args: { generationId: v.id("generations"), durationMs: v.number(), errorCode: v.string(), taskType: v.optional(v.union(v.literal("hair_try_on"), v.literal("reference_transfer"), v.literal("makeup_try_on"), v.literal("combo_try_on"))) },
+  args: { generationId: v.id("generations"), durationMs: v.number(), errorCode: v.string(), cost: modelCostArg, taskType: v.optional(v.union(v.literal("hair_try_on"), v.literal("reference_transfer"), v.literal("makeup_try_on"), v.literal("combo_try_on"))) },
   handler: async (ctx, args) => {
     const identity = await requireIdentity(ctx);
     const generation = await ctx.db.get(args.generationId);
@@ -352,7 +353,7 @@ export const fail = mutation({
     const now = Date.now();
     await ctx.db.insert("modelUsage", {
       userId: generation.userId, generationId: args.generationId, provider: generation.provider, model: generation.model,
-      taskType: args.taskType ?? "hair_try_on", durationMs: args.durationMs, status: "failed", createdAt: now,
+      taskType: args.taskType ?? "hair_try_on", durationMs: args.durationMs, status: "failed", ...costFields(args.cost), createdAt: now,
     });
     await ctx.db.patch(args.generationId, { status: "failed", generationTimeMs: args.durationMs, errorCode: args.errorCode, updatedAt: now });
     if (generation.creditEntryId) await refundReservation(ctx, generation.creditEntryId, user._id);

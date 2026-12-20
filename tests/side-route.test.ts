@@ -19,7 +19,7 @@ beforeEach(() => {
   mocks.token.mockResolvedValue("fake-refreshed-token");
   mocks.mutation.mockImplementation(async ref => getFunctionName(ref) === "generations:appendSideResult" ? "side-result" : undefined);
   mocks.send.mockResolvedValueOnce({ ContentType: "image/jpeg", Body: { transformToByteArray: async () => new Uint8Array([1]) } }).mockResolvedValueOnce({});
-  mocks.generate.mockResolvedValue([{ bytes: new Uint8Array([2]), mimeType: "image/webp", providerRequestId: "provider-test" }]);
+  mocks.generate.mockResolvedValue({ images: [{ bytes: new Uint8Array([2]), mimeType: "image/webp", providerRequestId: "provider-test" }], cost: { costUsd: 0.05, inputTokens: 1000, outputTokens: 1500, pricingVersion: "test" } });
   mocks.sign.mockResolvedValue("https://example.com/side.webp");
 });
 
@@ -33,7 +33,7 @@ test("cornrows side generation uploads and persists output before returning a us
   expect(await response.json()).toMatchObject({ id: "side-result", view: "side", url: "https://example.com/side.webp" });
   expect(mocks.generate.mock.calls[0][0].prompt).toContain("cornrows");
   expect(mocks.generate.mock.calls[0][0].prompt).toContain("side-view camera angle");
-  expect(mocks.mutation.mock.calls.find(([ref]) => getFunctionName(ref) === "generations:appendSideResult")?.[1]).toMatchObject({ generationId: "generation", uploadKey: "uploads/user_owner/side_photo.jpg", providerRequestId: "provider-test" });
+  expect(mocks.mutation.mock.calls.find(([ref]) => getFunctionName(ref) === "generations:appendSideResult")?.[1]).toMatchObject({ generationId: "generation", uploadKey: "uploads/user_owner/side_photo.jpg", providerRequestId: "provider-test", cost: { costUsd: 0.05, inputTokens: 1000, outputTokens: 1500, pricingVersion: "test" } });
   expect(mocks.setAuth).toHaveBeenCalledWith("fake-refreshed-token");
 });
 

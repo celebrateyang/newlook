@@ -6,6 +6,7 @@ import { defaultPreferences, type AdvisorPreferences } from "../../../shared/adv
 import { BEARD_STYLES, MAKEUP_LOOK_SLUGS, PALETTE_COLOR_IDS, normalizeLook, type LookReport } from "../../../shared/look";
 import { hairAnalysisJsonSchema, hairAnalysisSchema, outputText, type HairAnalysis } from "./hair-analysis";
 import { buildLookAnalysisPrompt } from "./prompts/look-analysis";
+import { textCallCost, type ModelCost } from "../../../shared/ai-pricing";
 
 export type LookAnalysis = HairAnalysis & { look: LookReport };
 
@@ -59,7 +60,8 @@ export function parseLookAnalysis(raw: unknown): LookAnalysis {
   return { ...hair, look };
 }
 
-export async function analyzeLookImage(bytes: Uint8Array, mimeType: string, locale: Locale = "en", preferences: AdvisorPreferences = defaultPreferences): Promise<LookAnalysis> {
+/** The analysis and, when OpenAI reports usage for a priced model, what the call cost. A failed parse still throws with the cost attached as `cost`. */
+export async function analyzeLookImage(bytes: Uint8Array, mimeType: string, locale: Locale = "en", preferences: AdvisorPreferences = defaultPreferences): Promise<{ analysis: LookAnalysis; cost?: ModelCost }> {
   const env = analysisEnv();
   const imageUrl = `data:${mimeType};base64,${Buffer.from(bytes).toString("base64")}`;
   const response = await fetch("https://api.openai.com/v1/responses", {
@@ -85,7 +87,13 @@ export async function analyzeLookImage(bytes: Uint8Array, mimeType: string, loca
     const message = z.object({ error: z.object({ message: z.string() }) }).safeParse(payload);
     throw new Error(message.success ? message.data.error.message : `OpenAI request failed (${response.status})`);
   }
-  const text = outputText(payload);
-  if (!text) throw new Error("OpenAI returned no analysis text");
-  return parseLookAnalysis(JSON.parse(text));
+  // The call is billed once OpenAI answers, even if its answer cannot be used.
+  const cost = textCallCost(env.OPENAI_ANALYSIS_MODEL, (payload as { usage?: unknown } | null)?.usage);
+  try {
+    const text = outputText(payload);
+    if (!text) throw new Error("OpenAI returned no analysis text");
+    return { analysis: parseLookAnalysis(JSON.parse(text)), cost };
+  } catch (error) {
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { cost });
+  }
 }

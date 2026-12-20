@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
-import type { ImageEditParams, ImageEditProvider, ImageResult } from "../types";
+import type { ImageEditParams, ImageEditProvider, ImageGeneration } from "../types";
+import { imageCallCost } from "../../../../shared/ai-pricing";
 
 const responseSchema = z.object({
   data: z.array(z.object({ b64_json: z.string().min(1) })).min(1),
@@ -18,7 +19,7 @@ export class OpenAIImageEditProvider implements ImageEditProvider {
     private readonly model = "gpt-image-2.5-sunburst",
   ) {}
 
-  async generate(params: ImageEditParams): Promise<ImageResult[]> {
+  async generate(params: ImageEditParams): Promise<ImageGeneration> {
     const form = new FormData();
     form.append("model", this.model);
     form.append("prompt", params.prompt);
@@ -43,10 +44,13 @@ export class OpenAIImageEditProvider implements ImageEditProvider {
     }
     const parsed = responseSchema.parse(payload);
     const requestId = response.headers.get("x-request-id") ?? undefined;
-    return parsed.data.map((image) => ({
+    const images = parsed.data.map((image) => ({
       bytes: Uint8Array.from(Buffer.from(image.b64_json, "base64")),
       mimeType: "image/webp" as const,
       providerRequestId: requestId,
     }));
+    const cost = imageCallCost(this.model, (payload as { usage?: unknown }).usage);
+    if (!cost) console.warn("OpenAI image call has no priced usage", { model: this.model });
+    return { images, cost };
   }
 }

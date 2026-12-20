@@ -24,7 +24,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       <Stat label={tr("效果图", "Previews")} value={previews} note={(["makeup", "hair", "combo", "reference", "side"] as const).map((type) => `${label.type(type)} ${totals.previews[type]}`).join(" · ")} />
       <Stat label={tr("付费订单", "Paid orders")} value={totals.paidOrders} />
       <Stat label={tr("收入", "Revenue")} value={yuan(totals.revenue)} />
-      <Stat label={tr("AI 成本（估算）", "AI cost (estimate)")} value={`$${totals.aiCostUsd.toFixed(2)}`} note={tr("每张图按 $0.058 估算", "US$0.058 per image")} />
+      <Stat label={tr("AI 成本", "AI cost")} value={`$${totals.aiCostUsd.toFixed(2)}`} note={totals.aiCalls === totals.aiCallsWithRecordedCost ? tr(`${totals.aiCalls} 次调用，全部按实际用量计价`, `${totals.aiCalls} calls, all priced from usage`) : tr(`${totals.aiCalls} 次调用，${totals.aiCallsWithRecordedCost} 次按实际用量，其余按每张图 $0.058 估算`, `${totals.aiCalls} calls, ${totals.aiCallsWithRecordedCost} priced from usage, the rest at $0.058 per image`)} />
       <Stat label={tr("生成失败率", "Failure rate")} value={failureRate} note={tr(`${totals.failed} / ${totals.finished} 次`, `${totals.failed} of ${totals.finished}`)} />
     </div>
     <p className="mt-3 text-xs text-ink/50">{tr(`累计：${data.allTime.users} 个用户，${data.allTime.payingUsers} 个付费用户，收入 ${yuan(data.allTime.revenue)}`, `All time: ${data.allTime.users} users, ${data.allTime.payingUsers} paying, ${yuan(data.allTime.revenue)} revenue`)}</p>

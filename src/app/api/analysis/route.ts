@@ -1,4 +1,5 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
+import type { ModelCost } from "../../../../shared/ai-pricing";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -45,14 +46,14 @@ export async function POST(request: Request) {
     if (object.ContentType !== upload.mimeType || bytes.length > 10 * 1024 * 1024) throw new Error("Invalid source photo");
     await convex.mutation(api.advisor.reserveAnalysis, { key: body.data.key });
     attemptedKey = body.data.key;
-    const analysis = await analyzeLookImage(bytes, body.data.mimeType, locale, body.data.preferences);
-    const consultationId = await convex.mutation(api.advisor.save, { key: body.data.key, analysisJson: JSON.stringify(analysis), preferencesJson: JSON.stringify(body.data.preferences), locale, model: process.env.OPENAI_ANALYSIS_MODEL ?? "gpt-4.1-mini", promptVersion: LOOK_ANALYSIS_PROMPT_VERSION, durationMs: Date.now() - startedAt });
+    const { analysis, cost } = await analyzeLookImage(bytes, body.data.mimeType, locale, body.data.preferences);
+    const consultationId = await convex.mutation(api.advisor.save, { cost, key: body.data.key, analysisJson: JSON.stringify(analysis), preferencesJson: JSON.stringify(body.data.preferences), locale, model: process.env.OPENAI_ANALYSIS_MODEL ?? "gpt-4.1-mini", promptVersion: LOOK_ANALYSIS_PROMPT_VERSION, durationMs: Date.now() - startedAt });
     const presentation = await convex.query(api.advisor.presentationMine, {}).catch(() => null);
     return NextResponse.json({ analysis, consultationId, locale, presentation }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const quotaResponse = quotaErrorResponse(error);
     if (quotaResponse) return quotaResponse;
-    if (client && attemptedKey) await client.mutation(api.advisor.recordFailure, { key: attemptedKey, model: process.env.OPENAI_ANALYSIS_MODEL ?? "gpt-4.1-mini", durationMs: Date.now() - startedAt }).catch(() => undefined);
+    if (client && attemptedKey) await client.mutation(api.advisor.recordFailure, { cost: error && typeof error === "object" && "cost" in error ? error.cost as ModelCost | undefined : undefined, key: attemptedKey, model: process.env.OPENAI_ANALYSIS_MODEL ?? "gpt-4.1-mini", durationMs: Date.now() - startedAt }).catch(() => undefined);
     console.error("Look analysis failed", error);
     const message = error instanceof Error ? error.message : "Analysis failed unexpectedly.";
     return NextResponse.json({ error: process.env.NODE_ENV === "development" ? message : "Analysis failed. Please try again." }, { status: 500 });

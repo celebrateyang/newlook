@@ -1,4 +1,5 @@
 import { quotaErrorResponse } from "@/lib/generations/quota";
+import type { ModelCost } from "../../../../../shared/ai-pricing";
 import { randomUUID } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -25,6 +26,8 @@ export async function POST(request: Request) {
   let generationId: Id<"generations"> | undefined;
   let convex: ConvexHttpClient | undefined;
   let refreshConvexAuth: (() => Promise<void>) | undefined;
+  // What the provider call cost, kept so a failure after a billed call still records it.
+  let imageCost: ModelCost | undefined;
   try {
     const session = await auth();
     if (!session.userId) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
@@ -58,10 +61,12 @@ export async function POST(request: Request) {
     const bytes = await source.Body.transformToByteArray();
     const sourceExtension = source.ContentType === "image/jpeg" ? "jpg" : source.ContentType === "image/png" ? "png" : "webp";
     const provider = new OpenAIImageEditProvider(env.OPENAI_API_KEY, env.OPENAI_IMAGE_MODEL);
-    const results = await provider.generate({
+    const generated = await provider.generate({
       task: "makeup_try_on", sourceImage: { bytes, mimeType: source.ContentType as "image/jpeg" | "image/png" | "image/webp", filename: `hairstyle.${sourceExtension}` },
       prompt: buildMakeupTryOnPrompt(look.slug), count: 1,
     });
+    const results = generated.images;
+    imageCost = generated.cost;
 
     const keys: string[] = [];
     for (const result of results) {
@@ -72,7 +77,7 @@ export async function POST(request: Request) {
       keys.push(key);
     }
     await refreshConvexAuth();
-    await convex.mutation(api.generations.complete, { generationId, r2Keys: keys, view: "front", durationMs: Date.now() - startedAt, providerRequestId: results[0]?.providerRequestId, taskType: "combo_try_on" });
+    await convex.mutation(api.generations.complete, { cost: imageCost, generationId, r2Keys: keys, view: "front", durationMs: Date.now() - startedAt, providerRequestId: results[0]?.providerRequestId, taskType: "combo_try_on" });
     const urls = await Promise.all(keys.map((key) => getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: key }), { expiresIn: 3600 })));
     return NextResponse.json({ generationId, lookSlug: look.slug, baseGenerationId: body.data.hairGenerationId, results: urls.map((url, index) => ({ url, key: keys[index] })) });
   } catch (error) {
@@ -81,7 +86,7 @@ export async function POST(request: Request) {
     console.error("Combination generation failed", error);
     if (convex && generationId) {
       await refreshConvexAuth?.().catch((refreshError) => console.error("Could not refresh Convex authentication", refreshError));
-      await convex.mutation(api.generations.fail, { generationId, durationMs: Date.now() - startedAt, errorCode: "generation_failed", taskType: "combo_try_on" }).catch((failure) => console.error("Could not record generation failure", failure));
+      await convex.mutation(api.generations.fail, { cost: imageCost, generationId, durationMs: Date.now() - startedAt, errorCode: "generation_failed", taskType: "combo_try_on" }).catch((failure) => console.error("Could not record generation failure", failure));
     }
     const message = error instanceof Error ? error.message : "Generation failed";
     return NextResponse.json({ error: process.env.NODE_ENV === "development" ? message : "Could not combine these looks. Please try again." }, { status: 500 });

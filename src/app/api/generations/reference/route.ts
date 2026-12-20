@@ -1,4 +1,5 @@
 import { quotaErrorResponse } from "@/lib/generations/quota";
+import type { ModelCost } from "../../../../../shared/ai-pricing";
 import { randomUUID } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -37,6 +38,8 @@ export async function POST(request: Request) {
   let generationId: Id<"generations"> | undefined;
   let convex: ConvexHttpClient | undefined;
   let refreshConvexAuth: (() => Promise<void>) | undefined;
+  // What the provider call cost, kept so a failure after a billed call still records it.
+  let imageCost: ModelCost | undefined;
   try {
     const session = await auth();
     if (!session.userId) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
@@ -76,13 +79,15 @@ export async function POST(request: Request) {
     ]);
 
     const provider = new OpenAIImageEditProvider(env.OPENAI_API_KEY, env.OPENAI_IMAGE_MODEL);
-    const results = await provider.generate({
+    const generated = await provider.generate({
       task: "reference_transfer",
       sourceImage: imageInput(sourceBytes, sourceObject.ContentType, "selfie"),
       referenceImage: imageInput(referenceBytes, referenceObject.ContentType, "reference"),
       prompt: buildReferenceTransferPrompt(body.data.copyHairColor),
       count: 1,
     });
+    const results = generated.images;
+    imageCost = generated.cost;
 
     const keys: string[] = [];
     for (const result of results) {
@@ -93,7 +98,7 @@ export async function POST(request: Request) {
       keys.push(key);
     }
     await refreshConvexAuth();
-    await convex.mutation(api.generations.complete, {
+    await convex.mutation(api.generations.complete, { cost: imageCost,
       generationId,
       r2Keys: keys,
       view: "front",
@@ -109,7 +114,7 @@ export async function POST(request: Request) {
     console.error("Reference hairstyle generation failed", error);
     if (convex && generationId) {
       await refreshConvexAuth?.().catch((refreshError) => console.error("Could not refresh Convex authentication", refreshError));
-      await convex.mutation(api.generations.fail, {
+      await convex.mutation(api.generations.fail, { cost: imageCost,
         generationId,
         durationMs: Date.now() - startedAt,
         errorCode: "reference_transfer_failed",

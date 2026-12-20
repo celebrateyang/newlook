@@ -62,6 +62,7 @@ test("overview counts this range's sign-ups, previews, revenue and funnel", asyn
   expect(data.totals.previews).toMatchObject({ hair: 1, combo: 1, makeup: 0 });
   expect(data.totals).toMatchObject({ uploads: 1, reports: 1, paidOrders: 1, revenue: 1990, failed: 1, finished: 3 });
   expect(data.totals.aiCostUsd).toBeCloseTo(2 * ESTIMATED_IMAGE_COST_USD);
+  expect(data.totals).toMatchObject({ aiCalls: 4, aiCallsWithRecordedCost: 0 });
   expect(data.funnel.map((step) => step.users)).toEqual([1, 1, 1, 1, 1, 1]);
   expect(data.daily).toHaveLength(7);
   expect(data.daily.reduce((sum, row) => sum + row.revenue, 0)).toBe(1990);
@@ -87,6 +88,7 @@ test("user detail, orders and generation stats give the admin the full picture",
   const stats = await admin.query(api.admin.generationStats, { range: "7d" });
   expect(stats.tasks.find((task) => task.taskType === "makeup_try_on")).toMatchObject({ completed: 0, failed: 1, costUsd: 0 });
   expect(stats.tasks.find((task) => task.taskType === "hair_analysis")?.costUsd).toBe(0);
+  expect(stats.tasks.find((task) => task.taskType === "hair_try_on")).toMatchObject({ recorded: 0 });
   expect(stats.failures[0]).toMatchObject({ type: "makeup", errorCode: "provider_error", nameZh: "韩系水光" });
   expect(stats.verdicts).toEqual([{ type: "hair", usable: 0, face_changed: 1, hair_unrealistic: 0 }]);
   expect(stats.worstStyles[0]).toMatchObject({ nameZh: "法式波波头", problems: 1 });
