@@ -4,7 +4,7 @@ Last updated: 2026-12-20
 
 ## Credit purchase flow after the look advisor — 2026-12-20
 
-- Payment success now says how many credits arrived and the new total, notes that the selfie and previews are kept, and leads back to the try-on board on the homepage (`/#try-on`) with a secondary link to saved looks. Before, it linked to `/upload`, which always starts with a new selfie and looked like the user's work had gone.
+- Payment success now says how many credits arrived and the new total, notes that the selfie and previews are kept, and returns to the try-on board on the homepage (`/#try-on`) automatically after a 5-second countdown, or at once with the button; closing the dialog cancels it. A secondary link opens saved looks. Before, it linked to `/upload`, which always starts with a new selfie and looked like the user's work had gone.
 - When a preview is refused for lack of credits (HTTP 402), step 3 shows a "Buy a credit pack" link next to the message.
 - The sign-in link on the pricing page returns to the pricing page after sign-in.
 - Signed-in visitors on `/upload` see a link back to their saved report and previews.

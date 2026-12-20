@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Loader2, X } from "lucide-react";
 import { useI18n, useLocalizedFetch } from "@/components/i18n-provider";
-import Link from "@/components/localized-link";
+import Link, { useLocalizedRouter } from "@/components/localized-link";
 import { CREDIT_PRODUCTS, formatPrice, type CreditProduct } from "../../shared/credits";
 
 type Checkout = { outTradeNo: string; qrSvg: string; credits: number; amount: number; currency: "CNY" | "USD"; expiresAt: number };
 type Phase = { kind: "idle" } | { kind: "starting"; productId: string } | { kind: "paying"; checkout: Checkout } | { kind: "paid"; credits: number; balance?: number } | { kind: "error"; message: string; signIn?: boolean };
+
+const REDIRECT_SECONDS = 5;
 
 export function CreditPacks() {
   const { locale } = useI18n();
@@ -15,6 +17,9 @@ export function CreditPacks() {
   const tr = useCallback((zh: string, en: string) => locale === "zh" ? zh : en, [locale]);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const dialogRef = useRef<HTMLDivElement>(null);
+  const router = useLocalizedRouter();
+  // After payment the buyer goes back to the homepage try-on board automatically, so they can keep trying looks and combinations.
+  const [secondsLeft, setSecondsLeft] = useState(REDIRECT_SECONDS);
 
   async function buy(product: CreditProduct) {
     setPhase({ kind: "starting", productId: product.id });
@@ -44,6 +49,7 @@ export function CreditPacks() {
         const order = response.ok ? await response.json() : null;
         if (!cancelled && order?.status === "paid") {
           window.clearInterval(timer);
+          setSecondsLeft(REDIRECT_SECONDS);
           setPhase({ kind: "paid", credits: order.credits });
           // Show the new total so the buyer can see the credits arrived.
           const quota = await fetch("/api/generations/quota", { cache: "no-store" }).then((res) => res.ok ? res.json() as Promise<{ remaining: number }> : null).catch(() => null);
@@ -55,6 +61,13 @@ export function CreditPacks() {
   }, [paying, fetch, tr]);
 
   useEffect(() => { if (phase.kind === "paying" || phase.kind === "paid") dialogRef.current?.focus(); }, [phase.kind]);
+  const paid = phase.kind === "paid";
+  useEffect(() => {
+    if (!paid) return;
+    const timer = window.setInterval(() => setSecondsLeft((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [paid]);
+  useEffect(() => { if (paid && secondsLeft === 0) router.push("/#try-on"); }, [paid, secondsLeft, router]);
 
   const close = () => setPhase({ kind: "idle" });
   return <section aria-labelledby="credit-packs-title" className="mt-10">
@@ -88,7 +101,8 @@ export function CreditPacks() {
             {phase.balance !== undefined && tr(`现在共有 ${phase.balance} 次可用。`, ` You now have ${phase.balance} to use.`)}
           </p>
           <p className="mt-1 text-xs leading-5 text-ink/45">{tr("试妆容、试发型、合成发型 + 妆容都可以用。你的自拍和效果图都还在。", "Use them for makeup, hairstyles and hairstyle + makeup combinations. Your selfie and previews are still there.")}</p>
-          <Link href="/#try-on" className="button-primary mt-6 inline-flex">{tr("回到效果板继续试", "Back to my try-on board")}</Link>
+          <Link href="/#try-on" className="button-primary mt-6 inline-flex">{tr("回到首页继续试", "Back to my looks now")}</Link>
+          <p className="mt-2 text-xs text-ink/45" aria-live="polite">{tr(`${secondsLeft} 秒后自动回到首页，在照片上继续试效果和合成搭配`, `Returning to your try-on board in ${secondsLeft} s`)}</p>
           <Link href="/looks" className="mt-3 block text-xs font-semibold text-ink/50 underline-offset-2 hover:text-coral hover:underline">{tr("查看我的作品", "See my saved looks")}</Link>
         </>}
       </div>
