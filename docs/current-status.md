@@ -12,7 +12,7 @@ Last updated: 2026-12-20
   - Signed out: How it works · Pricing · FAQ, then Sign in and Try free.
   - Signed in: My try-on board (`/#try-on`) · My looks · Pricing · Photo privacy, then New analysis. Hair requests, bookings and notifications still appear between them only when marketplace test mode is on.
   - Desktop and mobile use the same list.
-- Verification: `pnpm verify` passed. The signed-out header was checked at desktop and 375px widths in the local browser. The signed-in header was not checked in a browser.
+- Verification: `pnpm verify` passed. The llms.txt test now checks that the stylists page is not listed. The signed-out header was checked at desktop and 375px widths in the local browser. The signed-in header was not checked in a browser.
 
 ## Site copy for the look advisor — 2026-12-20
 
