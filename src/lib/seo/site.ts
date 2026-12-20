@@ -5,7 +5,8 @@ import { HAIRSTYLE_TOPICS, hairstyleTopic } from "@/lib/hairstyles/topics";
 
 // Canonicals always identify the official site, including in local/preview builds.
 export const SITE_URL = "https://newself.cc";
-export const PUBLIC_PATHS = ["", "/about", "/pricing", "/stylists", "/privacy", "/terms", ...HAIRSTYLE_TOPICS.map(topic => `/hairstyles/${topic.slug}`)] as const;
+// "/stylists" is left out while stylist recruitment is paused: the page still works but is not listed or indexed.
+export const PUBLIC_PATHS = ["", "/about", "/pricing", "/privacy", "/terms", ...HAIRSTYLE_TOPICS.map(topic => `/hairstyles/${topic.slug}`)] as const;
 
 const englishPages: Record<string, { title: string; description: string }> = {
   "": { title: "AI Look Advisor: Color Analysis, Makeup & Hairstyle Try-On", description: "Upload one selfie to find your color season, understand your facial features, get makeup techniques, and preview makeup looks and hairstyles on your own photo. Free analysis; 3 free generations plus 1 daily." },

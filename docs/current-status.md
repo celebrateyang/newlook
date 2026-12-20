@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-20
 
+## Navigation and paused stylist recruitment — 2026-12-20
+
+- Stylist recruitment is paused. Changes:
+  - "Join as a stylist" is gone from the header.
+  - The homepage FAQ about booking stylists is removed in both languages.
+  - `/stylists` is out of `PUBLIC_PATHS`, so it is no longer in the sitemap or llms.txt and is served noindex. The page itself still works, and the marketplace profile form still links to it.
+- Header navigation:
+  - Signed out: How it works · Pricing · FAQ, then Sign in and Try free.
+  - Signed in: My try-on board (`/#try-on`) · My looks · Pricing · Photo privacy, then New analysis. Hair requests, bookings and notifications still appear between them only when marketplace test mode is on.
+  - Desktop and mobile use the same list.
+- Verification: `pnpm verify` passed. The signed-out header was checked at desktop and 375px widths in the local browser. The signed-in header was not checked in a browser.
+
 ## Site copy for the look advisor — 2026-12-20
 
 - Copy across the site now describes newself as an AI look advisor (colors, makeup or grooming, and hairstyles), not only a hairstyle tool. This covers the about page, homepage sections, homepage steps and FAQs (Chinese and English, also used in JSON-LD and llms.txt), the SEO titles and descriptions for about, privacy and terms, and the share image alt text.
