@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations();
   return {
   title: t("Terms of Service"),
-  description: t("Terms governing access to and use of the newself AI hairstyle advisory service."),
+  description: t("Terms governing access to and use of the newself AI look advisory service."),
 };
 }
 
@@ -18,12 +18,12 @@ const headingClass = "font-display text-2xl font-bold tracking-tight text-ink";
 const listClass = "list-disc space-y-2 pl-6 marker:text-coral";
 
 export default async function TermsPage() {
-  if (await getLocale() === "zh") return <InfoPage eyebrow="服务条款" title="清晰的条款，安心尝试新发型。"><ChineseLegalContent kind="terms" /></InfoPage>;
+  if (await getLocale() === "zh") return <InfoPage eyebrow="服务条款" title="清晰的条款，安心尝试新造型。"><ChineseLegalContent kind="terms" /></InfoPage>;
   return (
     <InfoPage eyebrow="TERMS OF SERVICE" title="Clear terms for trying a new look.">
       <p className="text-sm font-semibold text-ink/45">Effective date: December 9, 2026</p>
       <p>
-        These Terms of Service (&quot;Terms&quot;) govern your use of <Link className="font-semibold text-ink underline underline-offset-4" href="/">newself.cc</Link> and the newself AI hairstyle advisory service. By creating an account or using newself, you agree to these Terms and our <Link className="font-semibold text-ink underline underline-offset-4" href="/privacy">Privacy Policy</Link>.
+        These Terms of Service (&quot;Terms&quot;) govern your use of <Link className="font-semibold text-ink underline underline-offset-4" href="/">newself.cc</Link> and the newself AI look advisory service. By creating an account or using newself, you agree to these Terms and our <Link className="font-semibold text-ink underline underline-offset-4" href="/privacy">Privacy Policy</Link>.
       </p>
 
       <section className="space-y-3">
@@ -36,10 +36,10 @@ export default async function TermsPage() {
       <section className="space-y-3">
         <h2 className={headingClass}>2. What newself provides</h2>
         <p>
-          newself uses AI to analyze visible face and hair characteristics, recommend hairstyles, create hairstyle previews, and generate practical salon guidance. Features may change, remain experimental, or be unavailable from time to time.
+          newself uses AI to analyze visible face, skin coloring and hair characteristics, suggest colors, makeup techniques, grooming and hairstyles, create makeup, hairstyle and combined previews, and generate practical makeup steps and salon guidance. Features may change, remain experimental, or be unavailable from time to time.
         </p>
         <p>
-          Results are informational and illustrative. AI can produce inaccurate, inconsistent, or unrealistic outputs. A preview does not guarantee that a haircut, color, perm, extension, or styling result can be achieved safely or exactly. Consult a qualified stylist before making a significant hair decision and follow professional advice concerning chemical treatments, allergies, scalp conditions, and hair health.
+          Results are informational and illustrative. AI can produce inaccurate, inconsistent, or unrealistic outputs. A preview does not guarantee that a haircut, color, perm, extension, or styling result can be achieved safely or exactly. Consult a qualified stylist before making a significant hair decision and follow professional advice concerning chemical treatments, allergies, scalp conditions, and hair health. A makeup preview does not show how a specific product or shade will look on your skin; patch-test new products and stop using anything that irritates your skin.
         </p>
       </section>
 

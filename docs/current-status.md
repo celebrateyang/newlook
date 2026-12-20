@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-20
 
+## Site copy for the look advisor — 2026-12-20
+
+- Copy across the site now describes newself as an AI look advisor (colors, makeup or grooming, and hairstyles), not only a hairstyle tool. This covers the about page, homepage sections, homepage steps and FAQs (Chinese and English, also used in JSON-LD and llms.txt), the SEO titles and descriptions for about, privacy and terms, and the share image alt text.
+- Saved looks, single-image sharing, friend polls and result pages include makeup and combination previews, so their copy now says "look" (造型 / 效果图) instead of "hairstyle". The poll collage title is now "哪款最适合我？" / "Which one suits me best?". This wording fits the glyphs already bundled in `collage-glyphs.json`, so no font regeneration was needed.
+- Terms and privacy, in English and Chinese, now describe makeup previews and makeup steps. The terms add a note that a makeup preview does not show how a specific product or shade will look, with a patch-test reminder.
+- Stylist recruitment, marketplace, and the hairstyle topic pages stay hair-focused on purpose.
+- Verification: `pnpm verify` passed (187 tests). The about page and the homepage were checked in the local browser.
+
 ## Credit purchase flow after the look advisor — 2026-12-20
 
 - Payment success now says how many credits arrived and the new total, notes that the selfie and previews are kept, and returns to the try-on board on the homepage (`/#try-on`) automatically after a 5-second countdown, or at once with the button; closing the dialog cancels it. A secondary link opens saved looks. Before, it linked to `/upload`, which always starts with a new selfie and looked like the user's work had gone.

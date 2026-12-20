@@ -13,5 +13,5 @@ export async function GET(request: Request) {
     const r2 = createR2Client(), env = r2Env();
     const items = await Promise.all(data.page.map(async ({ r2Key, ...item }) => ({ ...item, url: await getSignedUrl(r2, new GetObjectCommand({ Bucket: env.R2_BUCKET_NAME, Key: r2Key }), { expiresIn: 3600 }) })));
     return NextResponse.json({ items, isDone: data.isDone, cursor: data.continueCursor }, { headers: { "Cache-Control": "private, no-store" } });
-  } catch { return NextResponse.json({ error: "Could not load your hairstyles." }, { status: 500 }); }
+  } catch { return NextResponse.json({ error: "Could not load your saved looks." }, { status: 500 }); }
 }

@@ -5,7 +5,7 @@ import { ResultDetail } from "@/components/results/result-detail";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations();
-  return { title: t("Your hairstyle result"), description: t("Review, download, and take your newself result to the salon.") };
+  return { title: t("Your preview"), description: t("Review and download your preview, with makeup steps or a salon guide.") };
 }
 
 export default async function ResultPage({ params }: { params: Promise<{ generationId: string }> }) {

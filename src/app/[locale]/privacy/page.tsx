@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations();
   return {
   title: t("Privacy Policy"),
-  description: t("How newself collects, uses, stores, and protects account data, photos, and AI hairstyle results."),
+  description: t("How newself collects, uses, stores, and protects account data, photos, and AI previews."),
 };
 }
 
@@ -23,7 +23,7 @@ export default async function PrivacyPage() {
     <InfoPage eyebrow="PRIVACY POLICY" title="Your photos deserve careful handling.">
       <p className="text-sm font-semibold text-ink/45">Effective date: December 9, 2026</p>
       <p>
-        This Privacy Policy explains how newself (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) collects, uses, shares, and protects information when you use <Link className="font-semibold text-ink underline underline-offset-4" href="/">newself.cc</Link> and its AI hairstyle advisory features.
+        This Privacy Policy explains how newself (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) collects, uses, shares, and protects information when you use <Link className="font-semibold text-ink underline underline-offset-4" href="/">newself.cc</Link> and its AI look advisory features.
       </p>
 
       <section className="space-y-3">
@@ -33,7 +33,7 @@ export default async function PrivacyPage() {
           <li><strong className="text-ink">Stylist applications.</strong> The name, mainland China phone number, optional WeChat ID, salon province/city/district or town and corresponding region codes, salon name and street address, experience, specialties, optional portfolio link and introduction, and consent record you submit. Applications stay private and are used for recruitment assessment and contact. Submission does not publish a profile. You can update or withdraw your application on the stylist page; withdrawal deletes the application from the active database.</li>
           <li><strong className="text-ink">Service requests and bookings.</strong> When you use the marketplace, we process the request, service area and availability, stylist profile and offers, booking state, changes, completion confirmations, reports and necessary notifications. We also process contact details each party chooses to exchange after mutual consent.</li>
           <li><strong className="text-ink">Google sign-in information.</strong> If you choose Google Sign-In, we receive only the basic account information you authorize, such as your name, email address, profile image, and Google account identifier. We do not request Gmail, Google Drive, contacts, calendars, or other Google content.</li>
-          <li><strong className="text-ink">Photos and hairstyle content.</strong> Selfies, reference images, hairstyle selections, preferences, prompts, generated images, and salon-guide content you submit or create.</li>
+          <li><strong className="text-ink">Photos and look content.</strong> Selfies, reference images, hairstyle and makeup selections, preferences, prompts, generated images, makeup steps and salon-guide content you submit or create.</li>
           <li><strong className="text-ink">Analysis and result data.</strong> Visible face and hair characteristics, recommendations, generation status, selected results, and technical AI-request information. We do not currently use face recognition or face embeddings to identify you.</li>
           <li><strong className="text-ink">Technical data.</strong> IP address, browser and device information, timestamps, request logs, errors, and essential cookies processed by us or our hosting and security providers.</li>
           <li><strong className="text-ink">Salon location.</strong> A confirmed salon point is required to submit an application. We store its latitude/longitude, coordinate system, selection source, device accuracy when applicable, and confirmation time with your private application. Device location is requested only after you press the location button and grant browser permission; you can instead mark the entrance manually on the map. You may replace a location or withdraw the application. Clearing a point or editing the address requires confirming a location before submitting again. Opening the map connects your browser to the OpenStreetMap tile service, which receives your IP, site referrer and the map area being viewed; we do not send your name, phone number or full application to that service.</li>
@@ -72,7 +72,7 @@ export default async function PrivacyPage() {
       <section className="space-y-3">
         <h2 className={headingClass}>4. AI processing</h2>
         <p>
-          To provide analysis and hairstyle generation, we send the photos and instructions needed for your request to OpenAI through its API. AI processing may infer visible characteristics such as face, eye, brow and lip shape, skin depth and undertone, hair length, density, texture, and styling attributes, and uses visible styling cues to decide whether makeup or grooming advice is shown first. These inferences provide color, makeup and hairstyle advice and are not used to establish your identity, gender, ethnicity or health. You can switch the advice set at any time, and we save your choice.
+          To provide analysis and makeup and hairstyle previews, we send the photos and instructions needed for your request to OpenAI through its API. AI processing may infer visible characteristics such as face, eye, brow and lip shape, skin depth and undertone, hair length, density, texture, and styling attributes, and uses visible styling cues to decide whether makeup or grooming advice is shown first. These inferences provide color, makeup and hairstyle advice and are not used to establish your identity, gender, ethnicity or health. You can switch the advice set at any time, and we save your choice.
         </p>
         <p>
           Under OpenAI&apos;s current API data controls, API data is not used to train OpenAI models by default unless the account holder explicitly opts in. OpenAI may retain abuse-monitoring data for a limited period under its policies and legal obligations.
@@ -88,7 +88,7 @@ export default async function PrivacyPage() {
           <li><strong className="text-ink">Google Analytics</strong> for website usage statistics, including page categories and browser/device information. We do not send photos, prompts, account information, sharing tokens, or result IDs to Analytics;</li>
           <li><strong className="text-ink">Convex</strong> for application data and generation records;</li>
           <li><strong className="text-ink">Cloudflare R2</strong> for private image storage;</li>
-          <li><strong className="text-ink">OpenAI</strong> for AI analysis and hairstyle generation;</li>
+          <li><strong className="text-ink">OpenAI</strong> for AI analysis and makeup and hairstyle previews;</li>
           <li><strong className="text-ink">Vercel</strong> for hosting and operational logs; and</li>
           <li><strong className="text-ink">WeChat Pay</strong> to process credit pack payments. We store the order number, pack, amount, payment status and WeChat transaction ID, and never receive your card or bank details. Paid order records are kept without a link to your account after account deletion, for reconciliation, refunds and legal obligations.</li>
         </ul>
@@ -99,7 +99,7 @@ export default async function PrivacyPage() {
 
       <section className="space-y-3">
         <h2 className={headingClass}>6. Storage and security</h2>
-        <p>Sharing is off by default. When you create a public rating link, anyone with that link can view, save, and reshare the selected generated images and comparison collage. Original selfies and reference uploads are not included. You can turn off links from the result page or My hairstyles; this stops future access through newself, but cannot remove copies already saved or cached by other people or social platforms. Rating does not require sign-in. An essential anonymous browser cookie lets us remember and update scores. Ratings are associated with an anonymous identifier, or an account identifier when signed in. Keyed hashes of network addresses and browser identifiers limit frequent submissions; raw IP addresses are not stored in rating records. Public pages display aggregate scores and rankings. Clearing cookies or changing devices may allow repeat ratings.</p>
+        <p>Sharing is off by default. When you create a public rating link, anyone with that link can view, save, and reshare the selected generated images and comparison collage. Original selfies and reference uploads are not included. You can turn off links from the result page or My looks; this stops future access through newself, but cannot remove copies already saved or cached by other people or social platforms. Rating does not require sign-in. An essential anonymous browser cookie lets us remember and update scores. Ratings are associated with an anonymous identifier, or an account identifier when signed in. Keyed hashes of network addresses and browser identifiers limit frequent submissions; raw IP addresses are not stored in rating records. Public pages display aggregate scores and rankings. Clearing cookies or changing devices may allow repeat ratings.</p>
         <p>
           Photos are stored in a private Cloudflare R2 bucket and accessed through short-lived signed URLs. Link expiration limits access to a link but does not itself delete the file. We use authentication, ownership checks, transport encryption, access controls, and restricted server credentials. No storage or transmission method is completely secure.
         </p>

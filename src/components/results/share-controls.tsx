@@ -40,12 +40,12 @@ export function ShareControls({ generationId, resultId }: { generationId: string
     finally { setBusy(false); }
   }
 
-  return <section className="mt-6 rounded-2xl border border-ink/10 bg-clay/30 p-5" aria-label={t("Share this hairstyle")}>
+  return <section className="mt-6 rounded-2xl border border-ink/10 bg-clay/30 p-5" aria-label={t("Share this look")}>
     <h2 className="flex items-center gap-2 text-lg font-bold"><Share2 className="size-5 text-coral" /> {" "}{t("Ask friends: does this suit me?")}</h2>
     <p className="mt-2 text-sm leading-6 text-ink/55">{t("Create a public link to this view and let friends rate it from 1–5. Your original selfie stays private. Anyone with the link can see and save this image.")}</p>
     {share?.active && url ? <>
       <p className="mt-3 flex items-center gap-2 text-sm font-semibold"><Star className="size-4 text-coral" /> {share.count ? t("{average} / 5 · {count} ratings", { average: share.average.toFixed(1), count: share.count }) : t("Waiting for your first rating")}</p>
-      <SocialShare url={url} text={t("How does this hairstyle suit me? Rate my new look!")} />
+      <SocialShare url={url} text={t("Does this look suit me? Rate my new look!")} />
       <button type="button" disabled={busy} onClick={() => void update("DELETE")} className="mt-4 text-sm font-semibold text-ink/55 underline hover:text-ink disabled:opacity-50">{t("Turn off sharing")}</button>
     </> : <button type="button" disabled={busy} onClick={() => void update("POST")} className="button-primary mt-4 disabled:opacity-50">{busy ? t("Loading…") : t("Create public rating link")}</button>}
     {message && <p role="status" className="mt-3 text-sm text-ink/60">{t(message)}</p>}

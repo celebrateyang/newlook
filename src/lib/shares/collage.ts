@@ -5,8 +5,8 @@ import type { Locale } from "../i18n/locale";
 export function collageCopy(locale: Locale, count: number) {
   const end = String.fromCharCode(64 + count);
   return locale === "zh"
-    ? { title: "哪款发型最适合我？", footer: `帮我选发型 · 给 A–${end} 评分` }
-    : { title: "Which hairstyle suits me best?", footer: `Help me choose · Rate A–${end}` };
+    ? { title: "哪款最适合我？", footer: `帮我选 · 给 A–${end} 评分` }
+    : { title: "Which one suits me best?", footer: `Help me choose · Rate A–${end}` };
 }
 
 export async function createPollCollage(images: Uint8Array[], locale: Locale = "en", shape: "wide" | "square" = "wide") {

@@ -20,8 +20,8 @@ test("preview copy renders as visible distinct outlines without SVG font lookup"
 });
 test("preview copy follows language and omits sign-in messages", () => {
   for (const count of [2, 3, 4, 5, 6]) {
-    expect(collageCopy("zh", count).title).toBe("哪款发型最适合我？");
-    expect(collageCopy("en", count).title).toBe("Which hairstyle suits me best?");
+    expect(collageCopy("zh", count).title).toBe("哪款最适合我？");
+    expect(collageCopy("en", count).title).toBe("Which one suits me best?");
     for (const locale of ["zh", "en"] as const) {
       const copy = collageCopy(locale, count);
       expect(copy.footer).toContain(`A–${String.fromCharCode(64 + count)}`);

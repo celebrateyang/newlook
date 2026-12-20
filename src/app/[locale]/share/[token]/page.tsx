@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const share = await loadShare(token);
   if (!share) return { title: t("Share unavailable"), robots: { index: false, follow: false } };
   const title = `${locale === "zh" ? share.nameZh : share.name} — ${t("Rate my new look on newself!")}`;
-  const description = t("Does this hairstyle suit me? Rate my newself hairstyle preview.");
+  const description = t("Does this look suit me? Rate my newself preview.");
   const image = `/api/shares/${token}/image`;
   return { title, description, robots: { index: false, follow: false }, openGraph: { title, description, url: `/${locale}/share/${token}`, images: [{ url: image }], type: "website" }, twitter: { card: "summary_large_image", title, description, images: [image] } };
 }
@@ -34,9 +34,9 @@ export default async function SharePage({ params }: Props) {
     <div className="flex items-center justify-between"><Link href="/" className="font-display text-3xl">newself<span className="text-coral">.</span></Link><LanguageSwitcher /></div>
     <p className="eyebrow mt-8">{t("A NEW LOOK, A LITTLE HELP FROM FRIENDS")}</p>
     <h1 className="mt-3 font-display text-4xl">{locale === "zh" ? share.nameZh : share.name}</h1>
-    <img src={`/api/shares/${token}/image`} alt={t("{style} hairstyle preview", { style: locale === "zh" ? share.nameZh : share.name })} className="mt-6 max-h-[65vh] w-full rounded-3xl bg-white object-contain" />
-    <p className="mt-3 text-center text-xs text-ink/50">{t("AI hairstyle preview")}</p>
+    <img src={`/api/shares/${token}/image`} alt={t("{style} preview", { style: locale === "zh" ? share.nameZh : share.name })} className="mt-6 max-h-[65vh] w-full rounded-3xl bg-white object-contain" />
+    <p className="mt-3 text-center text-xs text-ink/50">{t("AI look preview")}</p>
     <ShareRating token={token} count={share.count} average={share.average} />
-    <div className="mt-8 text-center"><h2 className="font-display text-2xl">{t("Find your own next look")}</h2><p className="mt-2 text-sm text-ink/55">{t("See it before you cut it.")}</p><Link href="/upload" className="button-primary mt-4">{t("Try my hairstyle")}</Link></div>
+    <div className="mt-8 text-center"><h2 className="font-display text-2xl">{t("Find your own next look")}</h2><p className="mt-2 text-sm text-ink/55">{t("See it before you buy or cut.")}</p><Link href="/upload" className="button-primary mt-4">{t("Try it on my photo")}</Link></div>
   </main>;
 }

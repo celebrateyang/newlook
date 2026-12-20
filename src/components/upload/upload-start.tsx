@@ -38,7 +38,7 @@ export function UploadStart({ onChoose, onDrop, onRestore, onPrivacy }: { onChoo
         </li>
         <li className="flex items-center gap-4 rounded-2xl bg-clay/35 p-4">
           <StepNumber n={3} />
-          <div className="min-w-0 flex-1"><p className="text-sm font-bold">{t("Hairstyle previews on your photo")}</p><p className="mt-0.5 text-xs text-ink/50">{t("Compare with your original before the cut")}</p></div>
+          <div className="min-w-0 flex-1"><p className="text-sm font-bold">{t("Makeup and hairstyle previews on your photo")}</p><p className="mt-0.5 text-xs text-ink/50">{t("Combine them in one photo and compare with your original")}</p></div>
           <div className="flex shrink-0 gap-1 overflow-hidden rounded-lg">
             <Image src="/images/hairstyles/catalog/french-bob-v1.webp" alt={t("Fictional catalog model before the AI edit")} width={120} height={120} className="size-14 object-cover" />
             <Image src="/images/examples/curtain-bangs-api-example-v1.webp" alt={t("Actual AI curtain-bangs preview on the fictional model")} width={120} height={120} className="size-14 object-cover" />

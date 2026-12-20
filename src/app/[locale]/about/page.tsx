@@ -1,4 +1,10 @@
 import { getTranslations } from "@/lib/i18n/server";
 import { InfoPage } from "@/components/info-page";
 export default async function AboutPage() {
-  const t = await getTranslations(); return <InfoPage eyebrow={t("ABOUT NEWSELF")} title={t("A clearer way to change your hair.")}><p>{t("newself helps people move from inspiration to a haircut they can confidently ask for. It combines personal analysis, visual try-on, real-world feasibility, and precise salon instructions.")}</p><p>{t("We are building a hair decision system—not another filter. The goal is a result that still looks like you and can be created by a real stylist.")}</p></InfoPage>; }
+  const t = await getTranslations();
+  return <InfoPage eyebrow={t("ABOUT NEWSELF")} title={t("A clearer way to find your look.")}>
+    <p>{t("newself is an AI look advisor. From one selfie it reads your color season, facial features and current hair, then suggests colors, makeup techniques or grooming, and hairstyles that suit you, and explains why.")}</p>
+    <p>{t("You can preview makeup looks and hairstyles on your own photo, combine a hairstyle with a makeup look, and ask friends to help you choose. Makeup previews come with step-by-step techniques; hairstyle previews come with a guide you can show your stylist.")}</p>
+    <p>{t("We are building a tool for making decisions, not another filter. A preview should still look like you, and the advice should be something you can do yourself or ask a stylist for. AI previews are a reference: real results depend on your skin and hair, and on the products and stylist you choose.")}</p>
+  </InfoPage>;
+}
