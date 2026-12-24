@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lookSchema } from "./look";
+import { cleanModelText } from "./model-text";
 export const ADVISOR_RULES_VERSION = "photo-discussion-v1";
 
 export const advisorPreferencesSchema = z.object({
@@ -33,8 +34,9 @@ export const savedAnalysisSchema = visibleHairSchema.extend({
   look: lookSchema.optional(),
 });
 
+/** Cleans on read too, so reports saved before the clean-up existed display correctly. */
 export function readAdvisorSnapshot(analysisJson?: string, preferencesJson?: string) {
   try {
-    return { analysis: savedAnalysisSchema.parse(JSON.parse(analysisJson ?? "")), preferences: advisorPreferencesSchema.parse(JSON.parse(preferencesJson ?? "")) };
+    return { analysis: savedAnalysisSchema.parse(cleanModelText(JSON.parse(analysisJson ?? ""))), preferences: advisorPreferencesSchema.parse(JSON.parse(preferencesJson ?? "")) };
   } catch { return undefined; }
 }

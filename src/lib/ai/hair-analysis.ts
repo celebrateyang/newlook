@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { cleanModelText } from "../../../shared/model-text";
 import { analysisEnv } from "@/lib/env";
 import { buildHairAnalysisPrompt } from "./prompts/hair-analysis";
 import type { Locale } from "@/lib/i18n/locale";
@@ -151,5 +152,5 @@ export async function analyzeHairImage(bytes: Uint8Array, mimeType: string, loca
   }
   const text = outputText(payload);
   if (!text) throw new Error("OpenAI returned no analysis text");
-  return hairAnalysisSchema.parse(JSON.parse(text));
+  return hairAnalysisSchema.parse(cleanModelText(JSON.parse(text)));
 }

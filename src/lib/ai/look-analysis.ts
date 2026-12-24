@@ -6,6 +6,7 @@ import { defaultPreferences, type AdvisorPreferences } from "../../../shared/adv
 import { BEARD_STYLES, MAKEUP_LOOK_SLUGS, PALETTE_COLOR_IDS, normalizeLook, type LookReport } from "../../../shared/look";
 import { hairAnalysisJsonSchema, hairAnalysisSchema, outputText, type HairAnalysis } from "./hair-analysis";
 import { buildLookAnalysisPrompt } from "./prompts/look-analysis";
+import { cleanModelText } from "../../../shared/model-text";
 import { textCallCost, type ModelCost } from "../../../shared/ai-pricing";
 
 export type LookAnalysis = HairAnalysis & { look: LookReport };
@@ -54,7 +55,8 @@ const combinedJsonSchema = {
 };
 
 /** Parses a model response into the hair analysis plus a normalized look report. */
-export function parseLookAnalysis(raw: unknown): LookAnalysis {
+export function parseLookAnalysis(output: unknown): LookAnalysis {
+  const raw = cleanModelText(output);
   const hair = hairAnalysisSchema.parse(raw);
   const look = normalizeLook(z.object({ look: z.unknown() }).parse(raw).look);
   return { ...hair, look };
