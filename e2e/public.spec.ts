@@ -17,7 +17,7 @@ for (const locale of ["en", "zh"]) {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   });
   test(`${locale}: marketplace entry stays private and closed`, async ({ page, request }) => {
-    for (const path of ["requests", "stylist/profile", "admin/marketplace"]) {
+    for (const path of ["requests", "stylist/profile"]) {
       const response = await page.goto(`/${locale}/${path}`, { waitUntil: "commit" });
       expect(response?.status()).toBe(200);
       await expect(page.locator("h1")).toHaveCount(1);
@@ -29,14 +29,9 @@ for (const locale of ["en", "zh"]) {
     expect((await request.get("/api/marketplace/profile")).status()).toBe(401);
     expect((await request.get("/api/marketplace/admin")).status()).toBe(401);
   });
-  test(`${locale}: review cards show the full salon address`, async ({ page }) => {
-    await page.route(/\/api\/marketplace\/admin\?/, route => route.fulfill({ json: { page: [{ version: { _id: "example-version", profileId: "example-profile", name: "Example stylist", salon: { name: "Example salon", address: "Example Road 1", region: { provinceCode: "31", cityCode: "3101", districtCode: "310104" } }, services: ["cut"], specialties: ["cut"], introduction: "Example introduction" }, profileVersion: 1 }], isDone: true, continueCursor: "" } }));
-    await page.goto(`/${locale}/admin/marketplace`, { waitUntil: "commit" });
-    await expect(page.getByText("上海市 徐汇区 · Example Road 1")).toBeVisible();
-    await page.getByRole("button", { name: locale === "zh" ? "已审核" : "Approved" }).click();
-    await expect(page.getByText("上海市 徐汇区 · Example Road 1")).toBeVisible();
-    await page.waitForLoadState("load");
-    // Measure settled layout; a persistent overflow still fails after the timeout.
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  test(`${locale}: admin pages do not exist for signed-out visitors`, async ({ request }) => {
+    for (const path of ["admin", "admin/users", "admin/orders", "admin/generations", "admin/marketplace"]) {
+      expect((await request.get(`/${locale}/${path}`)).status(), path).toBe(404);
+    }
   });
 }
