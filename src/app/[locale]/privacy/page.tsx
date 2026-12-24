@@ -64,7 +64,7 @@ export default async function PrivacyPage() {
       <section className="space-y-3">
         <h2 className={headingClass}>3. Google user data</h2>
         <p>
-          Google account data is used only to authenticate you, create or connect your newself account, display basic account information, and provide account support. We do not sell Google user data, use it for advertising, use it to train AI models, or send your Google profile information to AI service providers. Your separately uploaded photos are processed as described below.
+          Google account data is used only to authenticate you, create or connect your newself account, display basic account information, and provide account support. We do not sell Google user data, use it for advertising, use it to train AI models, or send your Google profile information to OpenAI. Your separately uploaded photos are processed as described below.
         </p>
         <p>Our use and transfer of information received from Google APIs complies with the Google API Services User Data Policy, including its Limited Use requirements.</p>
       </section>
@@ -72,10 +72,10 @@ export default async function PrivacyPage() {
       <section className="space-y-3">
         <h2 className={headingClass}>4. AI processing</h2>
         <p>
-          To provide analysis and makeup and hairstyle previews, we send the photos and instructions needed for your request to a third-party AI service provider. AI processing may infer visible characteristics such as face, eye, brow and lip shape, skin depth and undertone, hair length, density, texture, and styling attributes, and uses visible styling cues to decide whether makeup or grooming advice is shown first. These inferences provide color, makeup and hairstyle advice and are not used to establish your identity, gender, ethnicity or health. You can switch the advice set at any time, and we save your choice.
+          To provide analysis and makeup and hairstyle previews, we send the photos and instructions needed for your request to OpenAI through its API. AI processing may infer visible characteristics such as face, eye, brow and lip shape, skin depth and undertone, hair length, density, texture, and styling attributes, and uses visible styling cues to decide whether makeup or grooming advice is shown first. These inferences provide color, makeup and hairstyle advice and are not used to establish your identity, gender, ethnicity or health. You can switch the advice set at any time, and we save your choice.
         </p>
         <p>
-          Under the provider&apos;s current data controls, this data is not used to train its models by default unless we explicitly opt in. The provider may retain abuse-monitoring data for a limited period under its policies and legal obligations.
+          Under OpenAI&apos;s current API data controls, API data is not used to train OpenAI models by default unless the account holder explicitly opts in. OpenAI may retain abuse-monitoring data for a limited period under its policies and legal obligations.
         </p>
       </section>
 
@@ -88,7 +88,7 @@ export default async function PrivacyPage() {
           <li><strong className="text-ink">Google Analytics</strong> for website usage statistics, including page categories and browser/device information. We do not send photos, prompts, account information, sharing tokens, or result IDs to Analytics;</li>
           <li><strong className="text-ink">Convex</strong> for application data and generation records;</li>
           <li><strong className="text-ink">Cloudflare R2</strong> for private image storage;</li>
-          <li><strong className="text-ink">A third-party AI service provider</strong> for AI analysis and makeup and hairstyle previews;</li>
+          <li><strong className="text-ink">OpenAI</strong> for AI analysis and makeup and hairstyle previews;</li>
           <li><strong className="text-ink">Vercel</strong> for hosting and operational logs; and</li>
           <li><strong className="text-ink">WeChat Pay</strong> to process credit pack payments. We store the order number, pack, amount, payment status and WeChat transaction ID, and never receive your card or bank details. Paid order records are kept without a link to your account after account deletion, for reconciliation, refunds and legal obligations.</li>
         </ul>
