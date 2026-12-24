@@ -21,7 +21,7 @@ export default async function TermsPage() {
   if (await getLocale() === "zh") return <InfoPage eyebrow="服务条款" title="清晰的条款，安心尝试新造型。"><ChineseLegalContent kind="terms" /></InfoPage>;
   return (
     <InfoPage eyebrow="TERMS OF SERVICE" title="Clear terms for trying a new look.">
-      <p className="text-sm font-semibold text-ink/45">Effective date: December 9, 2026</p>
+      <p className="text-sm font-semibold text-ink/45">Effective date: December 24, 2026</p>
       <p>
         These Terms of Service (&quot;Terms&quot;) govern your use of <Link className="font-semibold text-ink underline underline-offset-4" href="/">newself.cc</Link> and the newself AI look advisory service. By creating an account or using newself, you agree to these Terms and our <Link className="font-semibold text-ink underline underline-offset-4" href="/privacy">Privacy Policy</Link>.
       </p>
@@ -94,7 +94,7 @@ export default async function TermsPage() {
       <section className="space-y-3">
         <h2 className={headingClass}>7. Third-party services</h2>
         <p>
-          newself relies on providers including Clerk, Google, Convex, Cloudflare, OpenAI, and Vercel. Their services may be subject to separate terms and may experience changes or outages outside our control. Google Sign-In is also subject to Google&apos;s applicable terms and privacy policy.
+          newself relies on providers including Clerk, Google, Convex, Cloudflare, Vercel, and third-party AI services. Their services may be subject to separate terms and may experience changes or outages outside our control. Google Sign-In is also subject to Google&apos;s applicable terms and privacy policy.
         </p>
       </section>
 

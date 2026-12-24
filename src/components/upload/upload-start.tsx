@@ -46,7 +46,7 @@ export function UploadStart({ onChoose, onDrop, onRestore, onPrivacy }: { onChoo
       <button type="button" onClick={onChoose} className="button-primary button-main w-full sm:w-auto"><ImagePlus className="size-5" /> {t("Upload a selfie and start")}</button>
       <p className="hidden text-xs text-ink/60 sm:block">{t("or drop it here")} · {t("JPG, PNG or WebP · Max 10 MB")}</p>
       <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-ink/65"><span className="inline-flex items-center gap-1.5"><Check className="size-3.5 text-deep-sage" /> {t("Face and hair clearly visible")}</span><span className="inline-flex items-center gap-1.5"><Check className="size-3.5 text-deep-sage" /> {t("Front-facing, natural light, no filter")}</span></div>
-      <p className="max-w-2xl text-xs leading-5 text-ink/60">{t("Sign in to upload and generate. Photos are processed by OpenAI and stored privately.")} <button type="button" className="font-semibold underline" onClick={onPrivacy}>{t("Photo privacy and deletion")}</button></p>
+      <p className="max-w-2xl text-xs leading-5 text-ink/60">{t("Sign in to upload and generate. Photos are processed by a third-party AI service and stored privately.")} <button type="button" className="font-semibold underline" onClick={onPrivacy}>{t("Photo privacy and deletion")}</button></p>
       {onRestore && <button onClick={onRestore} type="button" className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-coral hover:text-ink"><ArrowLeft className="size-3.5" /> {t("Back to saved look")}</button>}
     </div>
   </div>;
