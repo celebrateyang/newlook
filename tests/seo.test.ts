@@ -54,6 +54,9 @@ test("AI text reference includes public facts and links without user-resource UR
   expect(text).toContain(`${SITE_URL}/zh/pricing`);
   expect(text).toContain("新账号赠送 3 次生成");
   expect(text).toContain("默认私有");
+  expect(text).toContain(`${SITE_URL}/en/pricing`);
+  expect(text).toContain("Which makeup looks can I try on my photo?");
+  expect(text).toContain("Korean dewy glow");
   // Stylist recruitment is paused, so the reference no longer lists it.
   expect(text).not.toContain("/stylists");
   expect(text).not.toMatch(/\/results\/|\/share\/|\/poll\/|r2Key|userId/);
