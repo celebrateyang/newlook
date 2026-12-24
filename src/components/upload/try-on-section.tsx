@@ -91,8 +91,19 @@ export function TryOnSection(props: {
     </div>}
 
     {props.options !== "checking" && <section id="try-on-picker" aria-label={t("Choose what to try on")} className="mt-4 scroll-mt-20 rounded-[1.6rem] bg-white p-4 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7">
-      {showMakeup && <div className="mb-5 grid grid-cols-2 gap-1 rounded-2xl bg-clay/55 p-1" role="group" aria-label={t("Choose what to try on")}>
-        {([["makeup", "Try makeup", <Sparkles key="m" className="size-4" />], ["hair", "Try hairstyles", <Scissors key="h" className="size-4" />]] as const).map(([value, label, icon]) => <button key={value} type="button" onClick={() => props.onKindChange(value)} aria-pressed={props.kind === value} className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${props.kind === value ? "bg-white text-coral shadow-sm" : "text-ink/60 hover:bg-white/60 hover:text-ink"}`}>{icon}{t(label)}</button>)}
+      {showMakeup && <div className="mb-6">
+        <h2 className="font-display text-2xl leading-tight tracking-tight">{view.makeup || view.hair ? t("Want to try another one?") : t("What would you like to try?")}</h2>
+        <p className="mt-0.5 text-sm text-ink/65">{t("Choose makeup or hairstyles, then pick a look below.")}</p>
+        <div className="mt-3 grid grid-cols-2 gap-3" role="group" aria-label={t("Choose what to try on")}>
+          {([["makeup", "Try makeup", "Your hair stays the same", Sparkles], ["hair", "Try hairstyles", "Your makeup stays the same", Scissors]] as const).map(([value, label, note, Icon]) => {
+            const active = props.kind === value;
+            return <button key={value} type="button" onClick={() => props.onKindChange(value)} aria-pressed={active} className={`group flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border-2 px-3 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral sm:px-4 ${active ? "border-coral bg-coral/[.08]" : "border-ink/25 bg-white shadow-[0_3px_0_rgba(53,43,35,.12)] hover:border-coral"}`}>
+              <span className={`hidden size-10 shrink-0 place-items-center rounded-full sm:grid ${active ? "bg-coral text-white" : "bg-clay/70 text-ink"}`}><Icon className="size-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-base font-bold leading-6">{t(label)}</span><span className="block text-xs leading-5 text-ink/65">{t(note)}</span></span>
+              {active ? <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-coral" /> : <ArrowRight aria-hidden="true" className="size-5 shrink-0 text-ink/60 transition group-hover:translate-x-0.5 group-hover:text-coral" />}
+            </button>;
+          })}
+        </div>
       </div>}
       {waiting && <p className="mb-4 rounded-xl bg-sage/10 px-4 py-3 text-xs leading-5 text-ink/65">{t("Choose any look you like now. Personal recommendations appear here when the analysis finishes.")}</p>}
 
@@ -169,6 +180,7 @@ function TryOnBoard({ options, returning, preview, photosVisible, board, pending
   const choice = (slot: TryOnKind, title: string, note: string) => <button type="button" disabled={busy} onClick={() => onPick(slot)} className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-coral bg-coral/[.07] px-3 text-center transition hover:bg-coral/[.14] disabled:opacity-60 sm:aspect-[4/5]">
     {slot === "makeup" ? <Sparkles className="size-6 text-coral" /> : <Scissors className="size-6 text-coral" />}<span className="mt-1 font-display text-xl font-bold sm:text-2xl">{t(title)}</span><span className="text-xs text-ink/65">{t(note)}</span>
   </button>;
+  const caption = (label: string) => <p className="mt-2 text-center text-sm font-bold leading-5 sm:text-base">{t(label)}</p>;
   const sign = (text: string, className = "") => <span aria-hidden="true" className={`text-center text-2xl text-ink/55 ${className}`}>{text}</span>;
 
   const main = (label: string, onClick: () => void, icon?: React.ReactNode) => <button type="button" disabled={locked} onClick={onClick} className="button-primary button-main w-full shrink-0 disabled:cursor-wait disabled:opacity-60 sm:w-auto">{icon}{label}</button>;
@@ -215,11 +227,12 @@ function TryOnBoard({ options, returning, preview, photosVisible, board, pending
             {pending?.kind === one ? <Tile label={t(KIND_LABEL[one])}>{generating(pending.name)}</Tile> : single && large(single)}
           </div>
         : <div className="mx-auto grid max-w-4xl grid-cols-[1fr_1rem_1fr] items-center gap-2 sm:grid-cols-[1fr_1.5rem_1fr_1.5rem_1.45fr]">
-            {small("makeup", makeup)}{sign("+")}{small("hair", hair)}{sign("=", "hidden sm:block")}
+            <div className="min-w-0">{small("makeup", makeup)}{caption("Selected makeup")}</div>{sign("+")}<div className="min-w-0">{small("hair", hair)}{caption("Selected hairstyle")}</div>{sign("=", "hidden sm:block")}
             <div className={`col-span-3 sm:order-none sm:col-span-1 ${combo || pending?.kind === "combo" ? "order-first" : ""}`}>
               {pending?.kind === "combo" ? <Tile label={t(KIND_LABEL.combo)}>{generating(pending.name)}</Tile>
                 : combo ? large(combo, fresh ? undefined : t("Previous pair"))
                 : <div className="grid place-content-center rounded-2xl bg-clay/45 px-4 py-6 text-center sm:aspect-[4/5]"><Layers className="mx-auto mb-2 size-6 text-ink/50" /><p className="text-sm font-bold">{t("Combine them (optional)")}</p><p className="mt-1 text-xs leading-5 text-ink/65">{t("Only if you want to see both in one photo.")}</p></div>}
+              {caption("Makeup and hairstyle combined")}
             </div>
           </div>}
       {any && !photosVisible && !revealed && <button type="button" onClick={() => setRevealed(true)} className="absolute inset-0 z-20 m-auto h-fit w-fit rounded-full bg-white/95 px-4 py-3 text-xs font-bold shadow-lg">{t("Reveal photos")}</button>}
@@ -232,14 +245,17 @@ function TryOnBoard({ options, returning, preview, photosVisible, board, pending
       <button type="button" onClick={() => setOneIsEnough(true)} className="min-h-11 text-xs text-ink/65 underline-offset-2 hover:underline">{one === "makeup" ? t("No thanks, just makeup") : t("No thanks, just the hairstyle")}</button>
     </div>}
 
-    {strips.length > 0 && <div className="mt-4 space-y-2 border-t border-ink/10 pt-3">
-      <p className="text-xs text-ink/60">{t("Tried on this selfie. Tap one to put it back on the board; it doesn't use a preview.")}</p>
-      <div className="flex flex-wrap gap-x-6 gap-y-2">{strips.map((item) => <div key={item} className="flex min-w-0 items-center gap-2">
-        <span className="shrink-0 text-xs font-bold text-ink/60">{t(KIND_LABEL[item])}</span>
-        <div className="flex gap-2 overflow-x-auto pb-1">{board.items.filter((result) => result.kind === item).map((result) => {
+    {strips.length > 0 && <div className="mt-5 border-t border-ink/10 pt-4">
+      <h3 className="text-base font-bold">{t("Looks you have tried")}</h3>
+      <p className="mt-0.5 text-sm text-ink/65">{t("Tap one to switch to it. It doesn't use a preview.")}</p>
+      <div className="mt-3 flex flex-wrap gap-x-8 gap-y-4">{strips.map((item) => <div key={item} className="min-w-0 max-w-full">
+        <p className="mb-1.5 text-sm font-bold text-ink/70">{t(KIND_LABEL[item])}</p>
+        <div className="flex gap-2.5 overflow-x-auto pb-2">{board.items.filter((result) => result.kind === item).map((result) => {
           const active = shown.has(result.generationId);
-          return <button key={result.generationId} type="button" disabled={locked} onClick={() => { onSelectBoard(result.generationId); setShowOriginal(false); }} aria-pressed={active} aria-label={t("Show {style} on the board", { style: itemName(result) })} title={itemName(result)} className={`relative size-12 shrink-0 overflow-hidden rounded-lg border-2 transition ${active ? "border-coral" : "border-transparent opacity-75 hover:opacity-100"}`}>
-            <img src={result.url} alt="" className={`size-full object-cover object-top ${blur}`} />
+          return <button key={result.generationId} type="button" disabled={locked} onClick={() => { onSelectBoard(result.generationId); setShowOriginal(false); }} aria-pressed={active} aria-label={t("Show {style} on the board", { style: itemName(result) })} title={itemName(result)} className={`group flex w-24 shrink-0 flex-col overflow-hidden rounded-xl border-2 bg-white text-center transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-coral disabled:cursor-wait disabled:opacity-60 ${active ? "border-coral" : "border-ink/20 enabled:cursor-pointer enabled:hover:border-coral"}`}>
+            <span className="block aspect-square w-full overflow-hidden bg-ink/[.06]"><img src={result.url} alt="" className={`size-full object-cover object-top ${blur}`} /></span>
+            <span className="line-clamp-2 flex-1 px-1.5 pt-1.5 text-xs font-bold leading-4">{itemName(result)}</span>
+            <span className={`m-1.5 inline-flex min-h-7 items-center justify-center gap-1 rounded-lg text-xs font-bold ${active ? "text-coral" : "bg-clay/70 text-ink transition group-enabled:group-hover:bg-coral group-enabled:group-hover:text-white"}`}>{active ? <><Check className="size-3.5" />{t("Showing")}</> : t("Use this")}</span>
           </button>;
         })}</div>
       </div>)}</div>

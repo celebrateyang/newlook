@@ -786,7 +786,6 @@
   "Previous pair": "上一组搭配",
   "Show {style} on the board": "把{style}放回效果板",
   "Tap a photo for zoom, comparison and step-by-step advice.": "点开任意一张，可以放大、和原图对比，并查看分步建议。",
-  "Tried on this selfie. Tap one to put it back on the board; it doesn't use a preview.": "这张自拍试过的效果，点一张放回效果板，不扣次数。",
   "Try one hairstyle and one makeup look, then combine them in one photo.": "先各试一款发型和妆容，就能合成到一张图里。",
   "Your selfie": "你的自拍",
   "{style} preview on your photo": "{style}在你照片上的效果",
@@ -887,5 +886,15 @@
   "Your new makeup": "你的新妆容",
   "Your new look is ready": "你的新造型完成了",
   "or": "或",
-  "Try makeup or a hairstyle": "试妆容或发型"
+  "Try makeup or a hairstyle": "试妆容或发型",
+  "Selected makeup": "当前选中的妆容",
+  "Selected hairstyle": "当前选中的发型",
+  "Makeup and hairstyle combined": "妆容 + 发型合成效果",
+  "Looks you have tried": "试过的效果",
+  "Tap one to switch to it. It doesn't use a preview.": "点一张就能换上，不扣次数。",
+  "Showing": "使用中",
+  "Use this": "换上",
+  "Want to try another one?": "想再试一款？",
+  "What would you like to try?": "想试什么？",
+  "Choose makeup or hairstyles, then pick a look below.": "先选妆容或发型，再从下面挑一款。"
 }
