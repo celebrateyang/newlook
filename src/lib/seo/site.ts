@@ -9,7 +9,7 @@ export const SITE_URL = "https://newself.cc";
 export const PUBLIC_PATHS = ["", "/about", "/pricing", "/privacy", "/terms", ...HAIRSTYLE_TOPICS.map(topic => `/hairstyles/${topic.slug}`)] as const;
 
 const englishPages: Record<string, { title: string; description: string }> = {
-  "": { title: "AI Look Advisor: Color Analysis, Makeup & Hairstyle Try-On", description: "Upload one selfie to find your color season, understand your facial features, get makeup techniques, and preview makeup looks and hairstyles on your own photo. Free analysis; 3 free generations plus 1 daily." },
+  "": { title: "Free AI Hairstyle Try-On, Makeup & Color Analysis", description: "Try on hairstyles and makeup with your own picture, and get a free AI color analysis. 3 free previews for new accounts, then 1 daily." },
   "/about": { title: "About newself: AI Look Advisor for Colors, Makeup and Hair", description: "How newself turns one selfie into color, makeup and hairstyle advice, with previews on your own photo and clear limits on what an AI preview can establish." },
   "/pricing": { title: "Pricing: Free Tries & Makeup and Hairstyle Credit Packs", description: "3 free generations for new accounts plus 1 free generation daily. Each makeup, hairstyle or combined preview uses one. One-time credit packs from ¥9.9 with WeChat Pay. No subscription; failed generations are refunded." },
   "/stylists": { title: "Join newself: Mainland China Stylist Recruitment", description: "Submit a private stylist application. Recruitment only; public profiles, matching, appointments and orders are not available yet." },
@@ -18,7 +18,7 @@ const englishPages: Record<string, { title: string; description: string }> = {
 };
 
 const chinesePages: Record<string, { title: string; description: string }> = {
-  "": { title: "AI 形象顾问：色彩季型诊断、妆容建议与换发型", description: "newself AI 形象顾问：上传一张自拍，测出你的四季色彩季型和适合的颜色，分析脸型、眼型、眉型和唇型，获取妆容技巧、理容建议和发型推荐，并在自己的照片上试妆容、试发型、合成搭配。分析免费，新账号赠送 3 次生成、每天再送 1 次。" },
+  "": { title: "AI 换发型、AI 试妆、色彩测试：一张自拍免费体验", description: "上传一张自拍，在自己的照片上换发型、试妆容，还能免费测色彩季型。新账号送 3 次，每天再送 1 次。" },
   "/about": { title: "关于 newself：AI 形象顾问", description: "了解 newself 如何根据一张自拍给出色彩季型、妆容和发型建议，在你的照片上试妆容、试发型并合成搭配，以及 AI 效果图能说明什么、不能说明什么。" },
   "/pricing": { title: "价格：免费试用与妆容、发型效果图次数包", description: "newself 新账号赠送 3 次生成，每天再送 1 次；妆容、发型和发型 + 妆容合成效果图每张用 1 次。用完可用微信支付购买次数包，¥9.9 起。没有订阅，不自动扣费，生成失败自动退回。" },
   "/stylists": { title: "理发师入驻：newself 中国大陆首批招募", description: "newself 面向中国大陆招募理发师，让你的专业成为顾客选择的理由。提交门店、擅长项目和真实作品，参与首批入驻申请；资料私有，当前尚未开放匹配、预约和接单。" },
