@@ -1,3 +1,4 @@
+import { savedDirection } from "./advisor";
 import { mutation, query } from "./_generated/server";
 import { costFields, modelCostArg } from "./modelCost";
 import { v } from "convex/values";
@@ -276,7 +277,7 @@ export const latestMine = query({
       ]);
       const result = frontResult(results);
       if (upload?.userId === user._id && upload.type === "original") {
-        return { generation: latestGeneration, upload, hairstyle: subject.hairstyle, subject, result };
+        return { generation: latestGeneration, upload, direction: savedDirection(user, upload), hairstyle: subject.hairstyle, subject, result };
       }
     }
 
@@ -286,7 +287,7 @@ export const latestMine = query({
       .order("desc")
       .filter((q) => q.eq(q.field("type"), "original"))
       .first();
-    return upload ? { upload } : null;
+    return upload ? { upload, direction: savedDirection(user, upload) } : null;
   },
 });
 

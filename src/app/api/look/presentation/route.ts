@@ -6,9 +6,9 @@ import { api } from "../../../../../convex/_generated/api";
 export const runtime = "nodejs";
 
 const headers = { "Cache-Control": "private, no-store" };
-const requestSchema = z.object({ presentation: z.enum(["feminine", "masculine"]) });
+const requestSchema = z.object({ key: z.string().min(1).max(500), presentation: z.enum(["feminine", "masculine"]) });
 
-/** Saves which advice set the signed-in owner wants to see first in look reports. */
+/** Saves which advice set the signed-in owner wants for one of their photos. */
 export async function POST(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin) return NextResponse.json({ error: "Invalid origin" }, { status: 403, headers });
   const body = requestSchema.safeParse(await request.json().catch(() => null));

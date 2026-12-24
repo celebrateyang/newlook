@@ -2,8 +2,9 @@ import { convexTest } from "convex-test";
 import { expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
-import { ALL_PALETTE_COLORS, MAKEUP_LOOKS, SEASON_PALETTES, colorSeason, defaultPresentation, normalizeLook, type LookReport } from "../shared/look";
+import { ALL_PALETTE_COLORS, MAKEUP_LOOKS, SEASON_PALETTES, colorSeason, normalizeLook, photoDirection, type LookReport } from "../shared/look";
 import { buildLookAnalysisPrompt } from "../src/lib/ai/prompts/look-analysis";
+import { savedDirection } from "../convex/advisor";
 import { translator } from "../src/lib/i18n/translate";
 
 vi.mock("server-only", () => ({}));
@@ -54,10 +55,14 @@ test("unreliable photos never get a confident color season", () => {
   expect(normalizeLook(look).color.seasonConfidence).toBe("high");
 });
 
-test("a saved choice overrides the model's default advice set", () => {
-  expect(defaultPresentation({ presentation: "masculine" })).toBe("masculine");
-  expect(defaultPresentation({ presentation: "unclear" })).toBe("feminine");
-  expect(defaultPresentation({ presentation: "masculine" }, "feminine")).toBe("feminine");
+test("the owner's choice, then the quick check, then the report decide which options a photo gets", () => {
+  expect(photoDirection({})).toBeUndefined();
+  expect(photoDirection({ detected: "masculine" })).toBe("masculine");
+  expect(photoDirection({ detected: "masculine", report: "feminine" })).toBe("masculine");
+  expect(photoDirection({ detected: "unclear" })).toBe("unclear");
+  expect(photoDirection({ detected: "unclear", report: "masculine" })).toBe("masculine");
+  expect(photoDirection({ report: "feminine" })).toBe("feminine");
+  expect(photoDirection({ chosen: "feminine", detected: "masculine", report: "masculine" })).toBe("feminine");
 });
 
 test("look prompt keeps hair rules and limits colors, looks and claims", () => {
@@ -86,7 +91,7 @@ test("strict JSON schema requires every property it declares", async () => {
   check(lookJsonSchema);
 });
 
-test("look reports are saved with the owner's photo and the chosen advice set is remembered", async () => {
+test("look reports are saved with the owner's photo", async () => {
   const t = convexTest(schema, modules), owner = t.withIdentity({ subject: "owner" }), other = t.withIdentity({ subject: "other" });
   await t.run(async ctx => { for (const clerkId of ["owner", "other"]) { const userId = await ctx.db.insert("users", { clerkId, locale: "zh", credits: 0, createdAt: Date.now() }); await ctx.db.insert("uploads", { userId, type: "original", r2Key: `${clerkId}-key`, mimeType: "image/jpeg", size: 100, createdAt: Date.now() }); } });
   const base = { key: "owner-key", preferencesJson: JSON.stringify({ lengthChange: "moderate", perm: "unsure", dailyMinutes: "15" }), locale: "zh" as const, model: "test", durationMs: 1 };
@@ -97,12 +102,43 @@ test("look reports are saved with the owner's photo and the chosen advice set is
   const report = await owner.query(api.advisor.latestReport, { key: "owner-key" });
   expect(report?.consultationId).toBe(consultationId);
   expect(report?.analysis.look?.color.season).toBe("winter");
-  expect(report?.presentation).toBeNull();
   expect(await other.query(api.advisor.latestReport, { key: "owner-key" })).toBeNull();
-  await owner.mutation(api.advisor.setPresentation, { presentation: "feminine" });
-  expect((await owner.query(api.advisor.latestReport, { key: "owner-key" }))?.presentation).toBe("feminine");
-  expect(await owner.query(api.advisor.presentationMine, {})).toBe("feminine");
-  expect(await other.query(api.advisor.presentationMine, {})).toBeNull();
+});
+
+test("each photo is checked once and keeps its own direction and choice", async () => {
+  const t = convexTest(schema, modules), owner = t.withIdentity({ subject: "owner" }), other = t.withIdentity({ subject: "other" });
+  await t.run(async ctx => {
+    // The owner once chose men's advice, when the choice still applied to the whole account.
+    const userId = await ctx.db.insert("users", { clerkId: "owner", locale: "zh", credits: 0, lookPresentation: "masculine", createdAt: Date.now() });
+    await ctx.db.insert("users", { clerkId: "other", locale: "zh", credits: 0, createdAt: Date.now() });
+    for (const r2Key of ["old", "new"]) await ctx.db.insert("uploads", { userId, type: "original", r2Key, mimeType: "image/jpeg", size: 100, createdAt: Date.now() });
+  });
+  const direction = (key: string) => t.run(async ctx => {
+    const upload = (await ctx.db.query("uploads").collect()).find(item => item.r2Key === key)!;
+    return savedDirection((await ctx.db.get(upload.userId))!, upload);
+  });
+  expect(await owner.mutation(api.advisor.reserveDirection, { key: "new" })).toEqual({ run: true, direction: null });
+  await owner.mutation(api.advisor.recordDirection, { key: "new", direction: "feminine", model: "test", durationMs: 1 });
+  expect(await owner.mutation(api.advisor.reserveDirection, { key: "new" })).toEqual({ run: false, direction: "feminine" });
+  expect(await direction("new")).toEqual({ chosen: undefined, detected: "feminine" });
+  expect((await direction("old")).chosen).toBe("masculine");
+
+  await owner.mutation(api.advisor.setPresentation, { key: "new", presentation: "masculine" });
+  expect(await direction("new")).toEqual({ chosen: "masculine", detected: "feminine" });
+  await owner.mutation(api.advisor.setPresentation, { key: "old", presentation: "feminine" });
+  expect((await direction("new")).chosen).toBe("masculine");
+
+  // A failed check is recorded and not repeated.
+  await owner.mutation(api.advisor.reserveDirection, { key: "old" });
+  await owner.mutation(api.advisor.recordDirection, { key: "old", model: "test", durationMs: 1 });
+  expect(await owner.mutation(api.advisor.reserveDirection, { key: "old" })).toEqual({ run: false, direction: null });
+  const usage = await t.run(ctx => ctx.db.query("modelUsage").collect());
+  expect(usage.map(row => [row.taskType, row.status])).toEqual([["look_direction", "completed"], ["look_direction", "failed"]]);
+
+  await expect(other.mutation(api.advisor.reserveDirection, { key: "new" })).rejects.toThrow("Upload not found");
+  await expect(other.mutation(api.advisor.recordDirection, { key: "new", direction: "unclear", model: "test", durationMs: 1 })).rejects.toThrow("Upload not found");
+  await expect(other.mutation(api.advisor.setPresentation, { key: "new", presentation: "feminine" })).rejects.toThrow("Upload not found");
+  await expect(t.mutation(api.advisor.setPresentation, { key: "new", presentation: "feminine" })).rejects.toThrow("Unauthenticated");
 });
 
 test("report labels are translated into Chinese", () => {
@@ -121,26 +157,22 @@ test("report tabs read in order and the last one leads to the try-on step", asyn
   expect(nextReportStep("masculine", "grooming")).toEqual({ kind: "try-on" });
 });
 
-test("steps bar unlocks each step only after the previous one has something to show", async () => {
+test("one finished preview completes the flow; the report and combining are not steps", async () => {
   const { journeyState } = await import("../src/lib/look/flow");
-  const none = journeyState({ hasPhoto: false, hasReport: false, tryOnOpen: false, hasResult: false, atTryOn: false });
+  const none = journeyState({ hasPhoto: false, hasResult: false });
   expect(none.current).toBe(1);
   expect(none.unlocked).toEqual({ 1: true, 2: false, 3: false });
-  const analysing = journeyState({ hasPhoto: true, hasReport: false, tryOnOpen: false, hasResult: false, atTryOn: false });
-  expect(analysing.current).toBe(2);
-  expect(analysing.unlocked[3]).toBe(false);
-  const reading = journeyState({ hasPhoto: true, hasReport: true, tryOnOpen: true, hasResult: false, atTryOn: false });
-  expect(reading.current).toBe(2);
-  expect(reading.unlocked[3]).toBe(true);
-  expect(journeyState({ hasPhoto: true, hasReport: true, tryOnOpen: true, hasResult: false, atTryOn: true }).current).toBe(3);
-  const returning = journeyState({ hasPhoto: true, hasReport: true, tryOnOpen: true, hasResult: true, atTryOn: false });
-  expect(returning.current).toBe(2);
-  expect(returning.done).toEqual({ 1: true, 2: true, 3: true });
+  const choosing = journeyState({ hasPhoto: true, hasResult: false });
+  expect(choosing.current).toBe(2);
+  expect(choosing.unlocked[3]).toBe(false);
+  const finished = journeyState({ hasPhoto: true, hasResult: true });
+  expect(finished.current).toBe(3);
+  expect(finished.done).toEqual({ 1: true, 2: true, 3: false });
 });
 
 test("every new look-flow label has a Chinese translation", async () => {
   const zh = (await import("../src/lib/i18n/zh.json")).default as Record<string, string>;
-  for (const key of ["Upload a selfie", "Look report", "Try it on", "Step {current} of 3", "Next: your features", "Next: makeup for you", "Next: grooming advice", "Next: try hairstyles on your photo", "Try looks on your photo", "Skip the report and browse hairstyles"]) {
+  for (const key of ["Upload a selfie", "Look report", "Try makeup or a hairstyle", "See how to do it", "What would you like to try first?", "No thanks, just makeup", "Combine them (optional)", "See how to do this makeup", "See what to tell your stylist", "Step {current} of 3", "Next: your features", "Next: makeup for you", "Next: grooming advice", "Next: try hairstyles on your photo"]) {
     expect(zh[key], key).toBeTruthy();
   }
 });

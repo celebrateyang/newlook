@@ -4,7 +4,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { ArrowRight, Check, CheckCircle2, ImageUp, Layers, LoaderCircle, Plus, RotateCcw, Scissors, Sparkles, Users, ZoomIn } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, ImageUp, Layers, LoaderCircle, RotateCcw, Scissors, Sparkles, Users, X, ZoomIn } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import Link from "@/components/localized-link";
 import { QuotaNotice } from "@/components/results/quota-notice";
@@ -19,17 +19,25 @@ import { boardView, type BoardItem, type BoardKind, type BoardState } from "@/li
 export type DiscoveryMode = "recommend" | "browse" | "reference";
 export type PendingTryOn = { kind: BoardKind; name: string };
 export type TryOnKind = "makeup" | "hair";
+/** What this photo can try: still being decided, hairstyles only, or makeup and hairstyles. */
+export type TryOnOptions = "checking" | "hair" | "all";
 
 export const makeupPreviewImage = (slug: string) => `/images/makeup/${slug}-v1.webp`;
 
-/** Step 3: try looks on the user's own photo. The preview appears here, next to the choices. */
+/** Try looks on the user's own photo: the board with the results, then the looks to choose from. */
 export function TryOnSection(props: {
   analysis?: LookAnalysis;
+  /** The report's hairstyles belong to the options shown now; false after the user switched to the other advice set. */
+  hairAdviceFits: boolean;
+  options: TryOnOptions;
   presentation: Presentation;
-  preview?: string;
+  /** The board was restored from an earlier visit. */
+  returning: boolean;
+  preview: string;
   photosVisible: boolean;
   mode: DiscoveryMode;
   busy: boolean;
+  analyzing: boolean;
   uploadedKey?: string;
   preferences: AdvisorPreferences;
   analysisPreferences: AdvisorPreferences;
@@ -43,6 +51,7 @@ export function TryOnSection(props: {
   onKindChange(kind: TryOnKind): void;
   onGenerateMakeup(slug: MakeupLookSlug): void;
   onSelectBoard(generationId: string): void;
+  onRemoveFromBoard(kind: TryOnKind): void;
   onCombine(): void;
   referencePreview?: string;
   referenceBusy: boolean;
@@ -66,44 +75,43 @@ export function TryOnSection(props: {
 }) {
   const { t } = useI18n();
   const { analysis, mode } = props;
-  const switchBusy = props.busy || props.generationInProgress;
-  const showKindSwitch = props.presentation === "feminine";
+  const locked = props.busy || props.generationInProgress;
+  const showMakeup = props.options === "all";
   const view = boardView(props.board);
   const pick = (kind: TryOnKind) => {
     props.onKindChange(kind);
-    requestAnimationFrame(() => document.getElementById(kind === "makeup" && showKindSwitch ? "makeup-picker" : "discovery-heading")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => document.getElementById("try-on-picker")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
-  return <section id="try-on" aria-labelledby="try-on-heading" className="mt-6 scroll-mt-20 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7">
-    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-      <div><p className="text-xs font-bold uppercase tracking-[.15em] text-coral">{t("Step 3")}</p><h2 id="try-on-heading" className="mt-1 font-display text-3xl tracking-tight">{t("Try looks on your photo")}</h2></div>
-      <QuotaNotice compact refreshKey={props.quotaRefreshKey} />
-    </div>
-
-    {props.preview && <TryOnBoard preview={props.preview} photosVisible={props.photosVisible} board={props.board} pending={props.pending} showMakeup={showKindSwitch} locked={switchBusy} onSelect={props.onSelectBoard} onOpen={props.onOpenResult} onCombine={props.onCombine} onPick={pick} />}
+  const waiting = props.analyzing && !analysis;
+  return <div id="try-on" className="mt-3 scroll-mt-20">
+    <TryOnBoard {...props} showMakeup={showMakeup} locked={locked} onPick={pick} />
     {props.error && <div role="alert" className="mt-4 rounded-xl bg-butter/55 px-4 py-3 text-sm leading-6 text-ink/70">
       <p>{t(props.error)}</p>
-      {props.needsCredits && <p className="mt-2"><Link href="/pricing" className="font-bold text-coral underline underline-offset-2">{t("Buy a credit pack")}</Link><span className="text-ink/50">{" · "}{t("After paying you come back here, with your selfie and previews kept.")}</span></p>}
+      {props.needsCredits && <p className="mt-2"><Link href="/pricing" className="font-bold text-coral underline underline-offset-2">{t("Buy a credit pack")}</Link><span className="text-ink/60">{" · "}{t("After paying you come back here, with your selfie and previews kept.")}</span></p>}
     </div>}
 
-    {showKindSwitch && <div className="mt-6 grid grid-cols-2 gap-1 rounded-2xl bg-clay/55 p-1" role="group" aria-label={t("Choose what to try on")}>
-      {([["makeup", "Try makeup", <Sparkles key="m" className="size-4" />], ["hair", "Try hairstyles", <Scissors key="h" className="size-4" />]] as const).map(([value, label, icon]) => <button key={value} type="button" onClick={() => props.onKindChange(value)} aria-pressed={props.kind === value} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${props.kind === value ? "bg-coral text-white shadow-sm" : "text-ink/55 hover:bg-white/60 hover:text-ink"}`}>{icon}{t(label)}</button>)}
-    </div>}
+    {props.options !== "checking" && <section id="try-on-picker" aria-label={t("Choose what to try on")} className="mt-4 scroll-mt-20 rounded-[1.6rem] bg-white p-4 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7">
+      {showMakeup && <div className="mb-5 grid grid-cols-2 gap-1 rounded-2xl bg-clay/55 p-1" role="group" aria-label={t("Choose what to try on")}>
+        {([["makeup", "Try makeup", <Sparkles key="m" className="size-4" />], ["hair", "Try hairstyles", <Scissors key="h" className="size-4" />]] as const).map(([value, label, icon]) => <button key={value} type="button" onClick={() => props.onKindChange(value)} aria-pressed={props.kind === value} className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${props.kind === value ? "bg-white text-coral shadow-sm" : "text-ink/60 hover:bg-white/60 hover:text-ink"}`}>{icon}{t(label)}</button>)}
+      </div>}
+      {waiting && <p className="mb-4 rounded-xl bg-sage/10 px-4 py-3 text-xs leading-5 text-ink/65">{t("Choose any look you like now. Personal recommendations appear here when the analysis finishes.")}</p>}
 
-    {props.kind === "makeup" && showKindSwitch ? <MakeupPicker analysis={analysis} generating={props.generatingMakeup} disabled={switchBusy || !props.uploadedKey} selected={view.makeup?.makeupSlug as MakeupLookSlug | undefined} onGenerate={props.onGenerateMakeup} /> : <div className="mt-6">
-      <HairMethodSwitch mode={mode} busy={switchBusy} hasReport={Boolean(analysis)} onRecommend={props.onRecommend} onBrowse={props.onBrowse} onReference={props.onReference} />
-      {mode === "recommend" && analysis && <>
-        <AnalysisResult analysis={analysis} preferences={props.analysisPreferences} generatingStyle={props.generatingStyle} disabled={switchBusy} selectedStyle={view.hair?.styleSlug} onGenerate={props.onGenerate} />
-        <details className="mt-5 rounded-2xl border border-ink/10 px-4 py-3" open={props.preferencesChanged || undefined}>
-          <summary className="cursor-pointer text-sm font-bold">{t("Adjust hairstyle preferences (optional)")}</summary>
-          <AdvisorPreferenceFields disabled={switchBusy} value={props.preferences} onChange={props.onPreferencesChange} />
-          {props.preferencesChanged && <button type="button" disabled={switchBusy} onClick={props.onUpdateReport} className="button-secondary mt-4 disabled:opacity-50">{t("Update the report with these preferences")}</button>}
-          {props.preferencesChanged && <p className="mt-2 text-xs text-ink/45">{t("Uses 1 of today's analyses.")}</p>}
-        </details>
-      </>}
-      {mode === "browse" && props.uploadedKey && <BrowseCatalog initialPresentation={props.presentation} generatingStyle={props.generatingStyle} disabled={switchBusy} selectedStyle={view.hair?.styleSlug} onGenerate={props.onGenerate} />}
-      {mode === "reference" && props.uploadedKey && <ReferenceTransferPanel preview={props.referencePreview} copyHairColor={props.copyHairColor} busy={props.referenceBusy} locked={switchBusy} status={props.referenceStatus} onChoose={props.onChooseReference} onDrop={props.onDropReference} onCopyHairColor={props.onCopyHairColor} onGenerate={props.onGenerateReference} />}
-    </div>}
-  </section>;
+      {props.kind === "makeup" && showMakeup ? <MakeupPicker analysis={analysis} generating={props.generatingMakeup} disabled={locked || !props.uploadedKey} selected={view.makeup?.makeupSlug as MakeupLookSlug | undefined} onGenerate={props.onGenerateMakeup} /> : <div>
+        <HairMethodSwitch mode={mode} busy={locked} hasReport={Boolean(analysis) && props.hairAdviceFits} onRecommend={props.onRecommend} onBrowse={props.onBrowse} onReference={props.onReference} />
+        {mode === "recommend" && analysis && <>
+          <AnalysisResult analysis={analysis} preferences={props.analysisPreferences} generatingStyle={props.generatingStyle} disabled={locked} selectedStyle={view.hair?.styleSlug} onGenerate={props.onGenerate} />
+          <details className="mt-5 rounded-2xl border border-ink/10 px-4 py-3" open={props.preferencesChanged || undefined}>
+            <summary className="cursor-pointer text-sm font-bold">{t("Adjust hairstyle preferences (optional)")}</summary>
+            <AdvisorPreferenceFields disabled={locked || props.analyzing} value={props.preferences} onChange={props.onPreferencesChange} />
+            {props.preferencesChanged && <button type="button" disabled={locked || props.analyzing} onClick={props.onUpdateReport} className="button-secondary mt-4 disabled:opacity-50">{t("Update the report with these preferences")}</button>}
+            {props.preferencesChanged && <p className="mt-2 text-xs text-ink/60">{t("Uses 1 of today's analyses.")}</p>}
+          </details>
+        </>}
+        {mode === "browse" && <BrowseCatalog key={props.presentation} initialPresentation={props.presentation} generatingStyle={props.generatingStyle} disabled={locked || !props.uploadedKey} selectedStyle={view.hair?.styleSlug} onGenerate={props.onGenerate} />}
+        {mode === "reference" && props.uploadedKey && <ReferenceTransferPanel preview={props.referencePreview} copyHairColor={props.copyHairColor} busy={props.referenceBusy} locked={locked} status={props.referenceStatus} onChoose={props.onChooseReference} onDrop={props.onDropReference} onCopyHairColor={props.onCopyHairColor} onGenerate={props.onGenerateReference} />}
+      </div>}
+    </section>}
+  </div>;
 }
 
 /** Display name of a board result in the current language. */
@@ -112,92 +120,141 @@ function useItemName() {
   return (item: Pick<BoardItem, "name" | "nameZh">) => locale === "zh" && item.nameZh ? item.nameZh : t(item.name);
 }
 
+const KIND_LABEL: Record<BoardKind, string> = { hair: "Hairstyle", makeup: "Makeup", combo: "Hairstyle + makeup" };
+const NEW_TITLE: Record<TryOnKind, string> = { hair: "Your new hairstyle", makeup: "Your new makeup" };
+const GUIDE_LABEL: Record<TryOnKind, string> = { hair: "See what to tell your stylist", makeup: "See how to do this makeup" };
+const AGAIN_LABEL: Record<TryOnKind, string> = { hair: "Try another hairstyle", makeup: "Try another makeup look" };
+
 /**
- * The try-on board: original, hairstyle, makeup and hairstyle + makeup side by side, each kind in its own slot.
- * Earlier results of this selfie sit underneath and can be put back into their slot for free.
+ * The try-on board. One hairstyle or one makeup look is a complete result (original → result);
+ * only when both are shown does it become makeup + hairstyle = combined, and combining stays optional.
+ * There is one main button, and it always names the next useful thing to do.
  */
-function TryOnBoard({ preview, photosVisible, board, pending, showMakeup, locked, onSelect, onOpen, onCombine, onPick }: { preview: string; photosVisible: boolean; board: BoardState; pending?: PendingTryOn; showMakeup: boolean; locked: boolean; onSelect(generationId: string): void; onOpen(generationId: string): void; onCombine(): void; onPick(kind: TryOnKind): void }) {
+function TryOnBoard({ options, returning, preview, photosVisible, board, pending, showMakeup, locked, busy, quotaRefreshKey, onSelectBoard, onRemoveFromBoard, onOpenResult, onCombine, onPick, kind }: {
+  options: TryOnOptions; returning: boolean; preview: string; photosVisible: boolean; board: BoardState; pending?: PendingTryOn; showMakeup: boolean; locked: boolean; busy: boolean; quotaRefreshKey: string; kind: TryOnKind;
+  onSelectBoard(generationId: string): void; onRemoveFromBoard(kind: TryOnKind): void; onOpenResult(generationId: string): void; onCombine(): void; onPick(kind: TryOnKind): void;
+}) {
   const { t } = useI18n();
   const itemName = useItemName();
   const [revealed, setRevealed] = useState(false);
-  const view = boardView(board);
+  const [showOriginal, setShowOriginal] = useState(false);
+  // Set once the user says one kind is enough, so the other is not suggested again for this selfie.
+  const [oneIsEnough, setOneIsEnough] = useState(false);
+  const all = boardView(board);
+  const hair = all.hair, makeup = showMakeup ? all.makeup : undefined, combo = showMakeup ? all.combo : undefined;
+  const hasHair = Boolean(hair) || pending?.kind === "hair", hasMakeup = showMakeup && (Boolean(makeup) || pending?.kind === "makeup");
+  const both = hasHair && hasMakeup, any = hasHair || hasMakeup;
+  const one: TryOnKind = hasMakeup ? "makeup" : "hair", other: TryOnKind = one === "makeup" ? "hair" : "makeup";
+  const single = one === "makeup" ? makeup : hair;
+  const fresh = Boolean(both && combo && !all.comboStale && !all.canCombine);
   const blur = photosVisible || revealed ? "" : "scale-105 blur-xl";
-  const hasResults = board.items.length > 0;
-  const kindLabel: Record<BoardKind, string> = { hair: "Hairstyle", makeup: "Makeup", combo: "Hairstyle + makeup" };
+  const checking = options === "checking";
 
-  const resultTile = (kind: BoardKind, item: BoardItem | undefined, empty: React.ReactNode, stale = false) => {
-    if (pending?.kind === kind) return <Tile label={t(kindLabel[kind])}>
-      <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_50%_30%,rgba(242,222,163,.75),rgba(233,223,211,.92)_58%,rgba(247,244,237,.98))] px-3 text-center" role="status" aria-live="polite" aria-label={t("Generating {style} preview", { style: pending.name })}>
-        <span className="grid size-10 place-items-center rounded-full bg-coral text-white"><LoaderCircle className="size-5 animate-spin" /></span>
-        <p className="mt-3 text-sm font-bold leading-5">{pending.name}</p>
-        <div className="mt-3 h-1.5 w-3/4 max-w-40 overflow-hidden rounded-full bg-white/80"><span className="generation-progress block h-full w-1/2 rounded-full bg-coral" /></div>
-        <p className="mt-2 text-[10px] font-semibold text-ink/45">{t("Usually about one minute")}</p>
-      </div>
-    </Tile>;
-    if (!item) return <Tile label={t(kindLabel[kind])} dashed>{empty}</Tile>;
-    const name = itemName(item);
-    return <Tile label={t(kindLabel[kind])} caption={name} badge={stale ? t("Previous pair") : undefined}>
-      <button type="button" onClick={() => onOpen(item.generationId)} className="group absolute inset-0 cursor-zoom-in" aria-label={t("Open the full {style} result", { style: name })}>
-        <img src={item.url} alt={t("{style} preview on your photo", { style: name })} className={`size-full object-cover object-top transition duration-500 group-hover:scale-[1.03] ${blur} ${stale ? "opacity-60" : ""}`} />
-        <span className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-white/90 text-coral shadow-sm"><ZoomIn className="size-3.5" /></span>
-      </button>
-    </Tile>;
-  };
-  const emptyPick = (kind: TryOnKind, label: string) => <button type="button" onClick={() => onPick(kind)} className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center text-ink/50 transition hover:text-coral">
-    <span className="grid size-9 place-items-center rounded-full border border-current"><Plus className="size-4" /></span>
-    <span className="text-xs font-bold">{t(label)}</span>
+  const original = <Tile label={t("Original")}><Image src={preview} alt={t("Original selfie")} fill sizes="(min-width: 1024px) 22vw, 45vw" className={`object-cover object-top transition ${blur}`} unoptimized /></Tile>;
+  const generating = (name: string) => <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_50%_30%,rgba(242,222,163,.75),rgba(233,223,211,.92)_58%,rgba(247,244,237,.98))] px-3 text-center" role="status" aria-live="polite" aria-label={t("Generating {style} preview", { style: name })}>
+    <span className="grid size-10 place-items-center rounded-full bg-coral text-white"><LoaderCircle className="size-5 animate-spin" /></span>
+    <p className="mt-3 text-sm font-bold leading-5">{name}</p>
+    <div className="mt-3 h-1.5 w-3/4 max-w-40 overflow-hidden rounded-full bg-white/80"><span className="generation-progress block h-full w-1/2 rounded-full bg-coral" /></div>
+    <p className="mt-2 text-[11px] font-semibold text-ink/60">{t("Usually about one minute")}</p>
+  </div>;
+  const photo = (item: BoardItem) => <button type="button" onClick={() => onOpenResult(item.generationId)} className="group absolute inset-0 cursor-zoom-in" aria-label={t("Open the full {style} result", { style: itemName(item) })}>
+    <img src={item.url} alt={t("{style} preview on your photo", { style: itemName(item) })} className={`size-full object-cover object-top transition duration-500 group-hover:scale-[1.03] ${blur}`} />
   </button>;
-  const pairName = view.hair && view.makeup ? `${itemName(view.hair)} + ${itemName(view.makeup)}` : "";
-  const combineButton = view.canCombine && pending?.kind !== "combo" && <button type="button" disabled={locked} onClick={onCombine} className="button-primary min-h-10 w-full px-2 text-[11px] leading-tight disabled:cursor-wait disabled:opacity-50 sm:px-3 sm:text-xs"><Layers className="size-4" /> {view.combo ? t("Combine the current pair · 1 preview") : t("Combine these two · 1 preview")}</button>;
-  const comboEmpty = view.canCombine
-    ? <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center"><Layers className="size-5 text-ink/40" /><p className="text-xs font-bold leading-5 text-ink/60">{pairName}</p><p className="text-[10px] text-ink/40">{t("1 preview · ~1 min")}</p></div>
-    : <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center"><Layers className="size-5 text-ink/30" /><p className="text-xs leading-5 text-ink/45">{t("Try one hairstyle and one makeup look, then combine them in one photo.")}</p></div>;
+  /** The large result on the right, with a switch to the original for comparing in place. */
+  const large = (item: BoardItem, badge?: string) => <Tile wide label={itemName(item)} badge={badge} compare={<button type="button" onClick={() => setShowOriginal((value) => !value)} aria-pressed={showOriginal} className="absolute bottom-2 right-2 z-10 min-h-11 rounded-full bg-white/95 px-4 text-xs font-bold shadow-sm">{showOriginal ? t("Show the result") : t("Show the original")}</button>}>
+    {showOriginal ? <Image src={preview} alt={t("Original selfie")} fill sizes="(min-width: 1024px) 30vw, 90vw" className={`object-cover object-top ${blur}`} unoptimized /> : <>{photo(item)}<ZoomIn aria-hidden="true" className="pointer-events-none absolute right-3 top-3 size-7 rounded-full bg-white/90 p-1.5 text-coral shadow-sm" /></>}
+  </Tile>;
+  const small = (slot: TryOnKind, item?: BoardItem) => pending?.kind === slot ? <Tile label={t(KIND_LABEL[slot])}>{generating(pending.name)}</Tile>
+    : item && <Tile label={itemName(item)} compare={<button type="button" disabled={locked} onClick={() => { onRemoveFromBoard(slot); setOneIsEnough(true); setShowOriginal(false); }} aria-label={t("Take {style} off the board", { style: itemName(item) })} className="absolute right-1.5 top-1.5 z-10 inline-flex min-h-11 items-center gap-1 rounded-full bg-white/90 px-3 text-xs font-bold shadow-sm disabled:opacity-50"><X className="size-3.5" /> {t("Remove")}</button>}>{photo(item)}</Tile>;
+  const choice = (slot: TryOnKind, title: string, note: string) => <button type="button" disabled={busy} onClick={() => onPick(slot)} className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-coral bg-coral/[.07] px-3 text-center transition hover:bg-coral/[.14] disabled:opacity-60 sm:aspect-[4/5]">
+    {slot === "makeup" ? <Sparkles className="size-6 text-coral" /> : <Scissors className="size-6 text-coral" />}<span className="mt-1 font-display text-xl font-bold sm:text-2xl">{t(title)}</span><span className="text-xs text-ink/65">{t(note)}</span>
+  </button>;
+  const sign = (text: string, className = "") => <span aria-hidden="true" className={`text-center text-2xl text-ink/55 ${className}`}>{text}</span>;
 
-  const strips = (["hair", "makeup", "combo"] as const).filter((kind) => (showMakeup || kind === "hair") && board.items.filter((item) => item.kind === kind).length > 1);
-  const selectedIds = new Set([view.hair?.generationId, view.makeup?.generationId, view.combo?.generationId]);
+  const main = (label: string, onClick: () => void, icon?: React.ReactNode) => <button type="button" disabled={locked} onClick={onClick} className="button-primary button-main w-full shrink-0 disabled:cursor-wait disabled:opacity-60 sm:w-auto">{icon}{label}</button>;
+  const link = "inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-coral transition-colors hover:text-ink disabled:opacity-50";
+  const text = (label: string, onClick: () => void) => <button type="button" disabled={locked} onClick={onClick} className={link}>{label}</button>;
+  const ask = <Link href="/looks" className={link}><Users className="size-4" /> {t("Ask friends to help me choose")}</Link>;
 
-  return <div id="try-on-preview" className="mt-5 scroll-mt-20 rounded-2xl bg-clay/30 p-3 sm:p-4">
-    <div className="relative">
-      <div className={`grid gap-2 sm:gap-3 ${showMakeup ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-2"}`}>
-        <Tile label={t("Original")} caption={t("Your selfie")}><Image src={preview} alt={t("Original selfie")} fill sizes="(min-width: 1024px) 22vw, 45vw" className={`object-cover object-top transition ${blur}`} unoptimized /></Tile>
-        {resultTile("hair", view.hair, emptyPick("hair", "Choose a hairstyle"))}
-        {showMakeup && resultTile("makeup", view.makeup, emptyPick("makeup", "Choose a makeup look"))}
-        {showMakeup && <div className="flex flex-col">
-          {resultTile("combo", view.combo, comboEmpty, view.comboStale)}
-          {combineButton && <div className="mt-2">{combineButton}</div>}
-        </div>}
-      </div>
-      {hasResults && !photosVisible && !revealed && <button type="button" onClick={() => setRevealed(true)} className="absolute inset-0 z-10 m-auto h-fit w-fit rounded-full bg-white/95 px-4 py-2 text-xs font-bold shadow-lg">{t("Reveal photos")}</button>}
+  let title: string, actions: React.ReactNode;
+  if (checking) { title = t("Getting your photo ready…"); actions = null; }
+  else if (pending) { title = t("Making your preview"); actions = <p className="text-sm text-ink/60">{t("About one minute. A failed preview is refunded automatically.")}</p>; }
+  else if (!any) {
+    title = showMakeup ? t("What would you like to try first?") : t("Choose a hairstyle and see it on you");
+    actions = showMakeup ? <p className="text-sm text-ink/60">{t("Trying just one is fine. Pick whichever you want.")}</p> : main(t("See the hairstyles"), () => onPick("hair"));
+  } else if (!both && single) {
+    title = t(NEW_TITLE[one]);
+    actions = <>{main(t(GUIDE_LABEL[one]), () => onOpenResult(single.generationId))}{text(t(AGAIN_LABEL[one]), () => onPick(one))}{ask}</>;
+  } else if (fresh && combo) {
+    title = returning ? t("Welcome back. Here is your new look") : t("Your new look is ready");
+    actions = <>{main(t("See how to get this look"), () => onOpenResult(combo.generationId))}{text(t("Try another look"), () => onPick(kind))}{ask}</>;
+  } else {
+    title = t("You have tried makeup and a hairstyle");
+    actions = <>{main(combo ? t("Combine the current pair · 1 preview") : t("Combine them in one photo · 1 preview"), onCombine, <Layers className="size-4" />)}{makeup && text(t("Makeup steps only"), () => onOpenResult(makeup.generationId))}{hair && text(t("Haircut guide only"), () => onOpenResult(hair.generationId))}</>;
+  }
+
+  const kinds = (["makeup", "hair", "combo"] as const).filter((item) => showMakeup || item === "hair");
+  // A kind is listed when it has something that is not on the board right now.
+  const shown = new Set([hair?.generationId, makeup?.generationId, both ? combo?.generationId : undefined]);
+  const strips = kinds.filter((item) => board.items.some((result) => result.kind === item && !shown.has(result.generationId)));
+
+  return <section id="try-on-preview" aria-labelledby="try-on-heading" className="scroll-mt-20 rounded-[1.6rem] bg-white p-4 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-6">
+    <div className="flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="min-w-0"><h2 id="try-on-heading" className="font-display text-2xl leading-tight tracking-tight sm:text-3xl">{title}</h2><QuotaNotice compact refreshKey={quotaRefreshKey} /></div>
+      {/* On phones the photos come first, so the same actions are repeated under them instead. */}
+      <div className="hidden flex-row-reverse flex-wrap items-center justify-end gap-x-5 gap-y-2 sm:flex lg:justify-start">{actions}</div>
     </div>
+
+    <div className="relative mt-4">
+      {checking ? <div role="status" className="mx-auto grid max-w-xl grid-cols-2 gap-3">{original}<div className="grid aspect-[4/5] place-items-center rounded-2xl bg-clay/45 text-center text-sm text-ink/60"><span><LoaderCircle className="mx-auto mb-3 size-6 animate-spin text-coral" />{t("Choosing what suits this photo…")}</span></div></div>
+        : !any ? (showMakeup
+          ? <div className="mx-auto grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3"><div className="hidden sm:block">{original}</div>{choice("makeup", "Try makeup", "Your hair stays the same")}{choice("hair", "Try hairstyles", "Your makeup stays the same")}</div>
+          : <div className="mx-auto grid max-w-xl grid-cols-2 gap-3">{original}{choice("hair", "Choose a hairstyle", "The result appears here")}</div>)
+        : !both ? <div className="mx-auto grid max-w-2xl items-center gap-2 sm:grid-cols-[1fr_1.5rem_1.35fr]">
+            <div className="hidden sm:block">{original}</div>{sign("→", "hidden sm:block")}
+            {pending?.kind === one ? <Tile label={t(KIND_LABEL[one])}>{generating(pending.name)}</Tile> : single && large(single)}
+          </div>
+        : <div className="mx-auto grid max-w-4xl grid-cols-[1fr_1rem_1fr] items-center gap-2 sm:grid-cols-[1fr_1.5rem_1fr_1.5rem_1.45fr]">
+            {small("makeup", makeup)}{sign("+")}{small("hair", hair)}{sign("=", "hidden sm:block")}
+            <div className={`col-span-3 sm:order-none sm:col-span-1 ${combo || pending?.kind === "combo" ? "order-first" : ""}`}>
+              {pending?.kind === "combo" ? <Tile label={t(KIND_LABEL.combo)}>{generating(pending.name)}</Tile>
+                : combo ? large(combo, fresh ? undefined : t("Previous pair"))
+                : <div className="grid place-content-center rounded-2xl bg-clay/45 px-4 py-6 text-center sm:aspect-[4/5]"><Layers className="mx-auto mb-2 size-6 text-ink/50" /><p className="text-sm font-bold">{t("Combine them (optional)")}</p><p className="mt-1 text-xs leading-5 text-ink/65">{t("Only if you want to see both in one photo.")}</p></div>}
+            </div>
+          </div>}
+      {any && !photosVisible && !revealed && <button type="button" onClick={() => setRevealed(true)} className="absolute inset-0 z-20 m-auto h-fit w-fit rounded-full bg-white/95 px-4 py-3 text-xs font-bold shadow-lg">{t("Reveal photos")}</button>}
+    </div>
+    <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-center sm:hidden">{actions}</div>
+
+    {showMakeup && any && !both && !pending && !oneIsEnough && <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-2xl bg-ivory px-4 py-2.5 text-sm">
+      <span>{other === "hair" ? t("Curious about a new hairstyle too?") : t("Curious about new makeup too?")}</span>
+      <button type="button" disabled={locked} onClick={() => onPick(other)} className="min-h-11 rounded-full border border-ink px-4 text-xs font-bold transition hover:bg-ink hover:text-ivory disabled:opacity-50">{other === "hair" ? t("Try hairstyles") : t("Try makeup")}</button>
+      <button type="button" onClick={() => setOneIsEnough(true)} className="min-h-11 text-xs text-ink/65 underline-offset-2 hover:underline">{one === "makeup" ? t("No thanks, just makeup") : t("No thanks, just the hairstyle")}</button>
+    </div>}
 
     {strips.length > 0 && <div className="mt-4 space-y-2 border-t border-ink/10 pt-3">
-      <p className="text-xs text-ink/45">{t("Tried on this selfie. Tap one to put it back on the board; it doesn't use a preview.")}</p>
-      {strips.map((kind) => <div key={kind} className="flex items-center gap-2">
-        <span className="w-20 shrink-0 text-xs font-bold text-ink/55">{t(kindLabel[kind])}</span>
-        <div className="flex gap-2 overflow-x-auto pb-1">{board.items.filter((item) => item.kind === kind).map((item) => {
-          const active = selectedIds.has(item.generationId);
-          return <button key={item.generationId} type="button" onClick={() => onSelect(item.generationId)} aria-pressed={active} aria-label={t("Show {style} on the board", { style: itemName(item) })} title={itemName(item)} className={`relative size-12 shrink-0 overflow-hidden rounded-lg border-2 transition ${active ? "border-coral" : "border-transparent opacity-75 hover:opacity-100"}`}>
-            <img src={item.url} alt="" className={`size-full object-cover object-top ${blur}`} />
+      <p className="text-xs text-ink/60">{t("Tried on this selfie. Tap one to put it back on the board; it doesn't use a preview.")}</p>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">{strips.map((item) => <div key={item} className="flex min-w-0 items-center gap-2">
+        <span className="shrink-0 text-xs font-bold text-ink/60">{t(KIND_LABEL[item])}</span>
+        <div className="flex gap-2 overflow-x-auto pb-1">{board.items.filter((result) => result.kind === item).map((result) => {
+          const active = shown.has(result.generationId);
+          return <button key={result.generationId} type="button" disabled={locked} onClick={() => { onSelectBoard(result.generationId); setShowOriginal(false); }} aria-pressed={active} aria-label={t("Show {style} on the board", { style: itemName(result) })} title={itemName(result)} className={`relative size-12 shrink-0 overflow-hidden rounded-lg border-2 transition ${active ? "border-coral" : "border-transparent opacity-75 hover:opacity-100"}`}>
+            <img src={result.url} alt="" className={`size-full object-cover object-top ${blur}`} />
           </button>;
         })}</div>
-      </div>)}
+      </div>)}</div>
     </div>}
-
-    {hasResults && <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ink/10 pt-3 text-xs font-bold">
-      <span className="font-normal text-ink/45">{t("Tap a photo for zoom, comparison and step-by-step advice.")}</span>
-      <Link href="/looks" className="inline-flex min-h-9 items-center gap-1.5 text-coral hover:text-ink"><Users className="size-3.5" /> {t("Ask friends to help me choose")}</Link>
-    </div>}
-  </div>;
+  </section>;
 }
 
-function Tile({ label, caption, badge, dashed, children }: { label: string; caption?: string; badge?: string; dashed?: boolean; children: React.ReactNode }) {
-  return <figure className="min-w-0">
-    <div className={`relative aspect-[4/5] overflow-hidden rounded-xl ${dashed ? "border border-dashed border-ink/20 bg-white/60" : "bg-ink/[.06]"}`}>
-      {children}
-      <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-ink/75 px-2.5 py-1 text-[10px] font-bold tracking-wider text-white backdrop-blur">{label}</span>
-      {badge && <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-butter px-2.5 py-1 text-[10px] font-bold text-ink/70">{badge}</span>}
-    </div>
-    {caption && <figcaption className="mt-1.5 truncate text-xs font-bold text-ink/70" title={caption}>{caption}</figcaption>}
+function Tile({ label, badge, wide, compare, children }: { label: string; badge?: string; wide?: boolean; compare?: React.ReactNode; children: React.ReactNode }) {
+  // On the large result the name shares the bottom edge with the "show the original" button.
+  const width = wide ? "max-w-[46%]" : "max-w-[calc(100%-1rem)]";
+  return <figure className="relative aspect-[4/5] min-w-0 overflow-hidden rounded-2xl bg-ink/[.06]">
+    {children}
+    <figcaption className={`pointer-events-none absolute bottom-2 left-2 ${width} truncate rounded-full bg-ink/85 px-3 py-1 text-[11px] font-bold text-white`} title={label}>{label}</figcaption>
+    {badge && <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-butter px-3 py-1 text-[11px] font-bold text-ink/80">{badge}</span>}
+    {compare}
   </figure>;
 }
 
@@ -309,7 +366,7 @@ function MakeupPicker({ analysis, generating, disabled, selected, onGenerate }: 
       </div>
     </button>;
   };
-  return <div id="makeup-picker" className="mt-6 scroll-mt-20">
+  return <div id="makeup-picker" className="scroll-mt-20">
     {recommended.length > 0 && <>
       <h3 className="font-display text-2xl tracking-tight">{t("Makeup looks worth trying first")}</h3>
       <p className="mt-1 text-xs text-ink/45">{t("Chosen for your features and coloring. Select one to see it on your photo.")}</p>

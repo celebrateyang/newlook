@@ -48,8 +48,7 @@ export async function POST(request: Request) {
     attemptedKey = body.data.key;
     const { analysis, cost } = await analyzeLookImage(bytes, body.data.mimeType, locale, body.data.preferences);
     const consultationId = await convex.mutation(api.advisor.save, { cost, key: body.data.key, analysisJson: JSON.stringify(analysis), preferencesJson: JSON.stringify(body.data.preferences), locale, model: process.env.OPENAI_ANALYSIS_MODEL ?? "gpt-4.1-mini", promptVersion: LOOK_ANALYSIS_PROMPT_VERSION, durationMs: Date.now() - startedAt });
-    const presentation = await convex.query(api.advisor.presentationMine, {}).catch(() => null);
-    return NextResponse.json({ analysis, consultationId, locale, presentation }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ analysis, consultationId, locale }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const quotaResponse = quotaErrorResponse(error);
     if (quotaResponse) return quotaResponse;

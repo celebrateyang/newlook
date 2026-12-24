@@ -5,7 +5,7 @@ import { api } from "../convex/_generated/api";
 import { MAKEUP_LOOKS, MAKEUP_LOOK_SLUGS } from "../shared/look";
 import { buildMakeupTryOnPrompt, MAKEUP_LOOK_PROMPTS, MAKEUP_TRY_ON_PROMPT_VERSION } from "../src/lib/ai/prompts/makeup-try-on";
 import { makeupTutorial, MAKEUP_AREAS } from "../src/lib/makeup/tutorials";
-import { addToBoard, boardFrom, boardView, selectOnBoard, type BoardItem } from "../src/lib/look/board";
+import { addToBoard, boardFrom, boardView, removeFromBoard, selectOnBoard, type BoardItem } from "../src/lib/look/board";
 
 const modules = {
   "../convex/_generated/server.js": () => import("../convex/_generated/server"),
@@ -97,6 +97,14 @@ test("the try-on board keeps hairstyle, makeup and combination slots apart and o
   board = selectOnBoard(board, "c1");
   expect(boardView(board)).toMatchObject({ hair: hairA, makeup, combo, canCombine: false, comboStale: false });
   expect(boardFrom([hairB, combo, hairA, makeup]).selected).toEqual({ hair: "h2", combo: "c1", makeup: "m1" });
+  // A returning user whose newest result is a combination sees it with its own pair.
+  expect(boardView(boardFrom([combo, hairB, hairA, makeup]))).toMatchObject({ hair: hairA, makeup, combo, comboStale: false });
+
+  // Either kind can be taken off, leaving the other as a complete result, and put back.
+  const makeupOnly = removeFromBoard(board, "hair");
+  expect(boardView(makeupOnly)).toMatchObject({ hair: undefined, makeup, canCombine: false });
+  expect(makeupOnly.items).toHaveLength(board.items.length);
+  expect(boardView(selectOnBoard(makeupOnly, "h1"))).toMatchObject({ hair: hairA, makeup, combo, canCombine: false });
 });
 
 async function finishedHair(t: ReturnType<typeof convexTest>, owner: ReturnType<ReturnType<typeof convexTest>["withIdentity"]>) {

@@ -3,10 +3,9 @@ import { useI18n, useLocalizedFetch } from "@/components/i18n-provider";
 
 import { useLocalizedRouter as useRouter } from "@/components/localized-link";
 import { useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
 import type { LookAnalysis } from "@/lib/ai/look-analysis";
 import { LookReport, type ReportTab } from "@/components/look-report";
-import { defaultPresentation, makeupLook, type MakeupLookSlug, type Presentation } from "../../../shared/look";
+import { photoDirection, makeupLook, type LookDirection, type MakeupLookSlug, type Presentation } from "../../../shared/look";
 import { STARTER_HAIRSTYLES, type StarterHairstyleSlug } from "@/lib/hairstyles/catalog";
 import type { HomeHistory } from "@/lib/home/history";
 import { defaultPreferences, type AdvisorPreferences } from "../../../shared/advisor";
@@ -14,13 +13,12 @@ import { savePendingSelfie, takePendingSelfie } from "@/lib/upload/pending-selfi
 import { JourneySteps, journeyState, type JourneyStep } from "./journey-steps";
 import { UploadStart } from "./upload-start";
 import { ReportHeader } from "./report-header";
-import { AnalysisProgress } from "./analysis-progress";
-import { TryOnSection, type DiscoveryMode, type PendingTryOn, type TryOnKind } from "./try-on-section";
-import { addToBoard, boardFrom, boardView, emptyBoard, selectOnBoard, type BoardItem } from "@/lib/look/board";
+import { TryOnSection, type DiscoveryMode, type PendingTryOn, type TryOnKind, type TryOnOptions } from "./try-on-section";
+import { addToBoard, boardFrom, boardView, emptyBoard, removeFromBoard, selectOnBoard, type BoardItem } from "@/lib/look/board";
 
 const acceptedTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 10 * 1024 * 1024;
-type Stage = "idle" | "authorizing" | "uploading" | "saving" | "analyzing" | "complete";
+type Stage = "idle" | "authorizing" | "uploading" | "saving";
 
 async function responseError(response: Response, fallback: string) {
   const body: unknown = await response.json().catch(() => null);
@@ -41,15 +39,21 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   const [error, setError] = useState<string>();
   const [tryOnError, setTryOnError] = useState<string>();
   const [reportTab, setReportTab] = useState<ReportTab>();
-  // True once the user moves on to step 3 (or skips the report), so the steps bar shows step 3.
-  const [atTryOn, setAtTryOn] = useState(false);
-  const [tryOnWithoutReport, setTryOnWithoutReport] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  // Briefly true when the report arrives and the choices change place, so a click meant for the old layout does not use a preview.
+  const [settling, setSettling] = useState(false);
+  // Changes with every selfie, so answers that arrive for an earlier photo are ignored.
+  const photoRef = useRef(0);
   const [stage, setStage] = useState<Stage>("idle");
   const [analysis, setAnalysis] = useState<LookAnalysis | undefined>(initialHistory?.report?.analysis);
   const [analysisPreferences, setAnalysisPreferences] = useState<AdvisorPreferences>(initialHistory?.report?.preferences ?? defaultPreferences);
   const [preferences, setPreferences] = useState<AdvisorPreferences>(initialHistory?.report?.preferences ?? defaultPreferences);
   const [consultationId, setConsultationId] = useState<string | undefined>(initialHistory?.report?.consultationId);
-  const [presentation, setPresentation] = useState<Presentation>(initialHistory?.report ? defaultPresentation(initialHistory.report.analysis.look, initialHistory.report.presentation) : "feminine");
+  // Which options suit this photo: the user's own choice, else the quick check after the upload, else the report.
+  const [chosenPresentation, setChosenPresentation] = useState<Presentation | undefined>(initialHistory?.direction.chosen);
+  const [detected, setDetected] = useState<LookDirection | undefined>(initialHistory?.direction.detected);
+  const [checkingDirection, setCheckingDirection] = useState(false);
   const [mode, setMode] = useState<DiscoveryMode>("recommend");
   const [dimensionsReady, setDimensionsReady] = useState(false);
   const autoAnalyzeRef = useRef(false);
@@ -94,15 +98,23 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount.
   }, []);
+  useEffect(() => {
+    if (!settling) return;
+    const timer = window.setTimeout(() => setSettling(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [settling]);
   function choose(next?: File) {
     restoredSelfieRef.current = false;
-    setConsultationId(undefined);
-    setError(undefined); setTryOnError(undefined); setAnalysis(undefined); setMode("recommend"); setUploadedKey(undefined); setSourceMimeType(undefined); setBoard(emptyBoard); setStage("idle");
-    setReportTab(undefined); setAtTryOn(false); setTryOnWithoutReport(false);
-    setDimensionsReady(false); autoAnalyzeRef.current = false;
     if (!next) return;
+    // A file that cannot be used leaves the current selfie and its results alone.
     if (!acceptedTypes.includes(next.type)) return setError(t("Choose a JPG, PNG or WebP image."));
     if (next.size > maxBytes) return setError(t("Your photo must be smaller than 10 MB."));
+    photoRef.current += 1;
+    setAnalyzing(false); setCheckingDirection(false); setChosenPresentation(undefined); setDetected(undefined); setReportOpen(false); setTryOnKind("makeup");
+    setConsultationId(undefined);
+    setError(undefined); setTryOnError(undefined); setAnalysis(undefined); setMode("recommend"); setUploadedKey(undefined); setSourceMimeType(undefined); setBoard(emptyBoard); setStage("idle");
+    setReportTab(undefined);
+    setDimensionsReady(false); autoAnalyzeRef.current = false;
     if (preview) URL.revokeObjectURL(preview);
     selectedFileRef.current = next;
     setImageDimensions(undefined);
@@ -119,6 +131,9 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
   function restoreSavedLook() {
     setConsultationId(undefined);
     if (!initialHistory) return;
+    photoRef.current += 1;
+    setAnalyzing(false); setCheckingDirection(false); setReportOpen(false);
+    setChosenPresentation(initialHistory.direction.chosen); setDetected(initialHistory.direction.detected);
     if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
     selectedFileRef.current = undefined;
     setFile(undefined);
@@ -132,10 +147,9 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     setConsultationId(initialHistory.report?.consultationId);
     setAnalysisPreferences(initialHistory.report?.preferences ?? defaultPreferences);
     setPreferences(initialHistory.report?.preferences ?? defaultPreferences);
-    if (initialHistory.report) setPresentation(defaultPresentation(initialHistory.report.analysis.look, initialHistory.report.presentation));
     setMode("recommend");
     setError(undefined); setTryOnError(undefined);
-    setReportTab(undefined); setAtTryOn(false); setTryOnWithoutReport(false);
+    setReportTab(undefined);
     setStage("idle");
     setPhotosVisible(true);
     if (inputRef.current) inputRef.current.value = "";
@@ -185,64 +199,58 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     return { key: upload.key, mimeType: file.type };
   }
 
+  /** Uploads the selfie if needed, then prepares the report in the background. Looks can already be tried meanwhile. */
   async function analyze() {
-    if (!preview || busy) return;
-    setError(undefined); setMode("recommend");
-    setStage("analyzing");
-    requestAnimationFrame(() => document.getElementById("look-report")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (!preview || uploading || analyzing) return;
+    const photo = photoRef.current;
+    setError(undefined);
+    if (!analysis) requestAnimationFrame(() => document.getElementById("look-report")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     try {
       const source = await ensureUploaded();
       if (!source) return;
-      setStage("analyzing");
+      setStage("idle");
+      setAnalyzing(true);
+      if (!analysis && !detected && !chosenPresentation) void checkDirection(source.key, photo);
       const requested = preferences;
       const analyzed = await fetch("/api/analysis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...source, preferences: requested }) });
       if (!analyzed.ok) throw new Error(await responseError(analyzed, t("Analysis failed")));
-      const result = await analyzed.json() as { analysis: LookAnalysis; consultationId: string; presentation?: Presentation | null };
+      const result = await analyzed.json() as { analysis: LookAnalysis; consultationId: string };
+      if (photoRef.current !== photo) return;
       setConsultationId(result.consultationId);
       setAnalysisPreferences(requested);
-      setPresentation(defaultPresentation(result.analysis.look, result.presentation ?? undefined));
-      setAnalysis(result.analysis); setStage("complete");
-      requestAnimationFrame(() => document.getElementById("look-report")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      setAnalysis(result.analysis); setAnalyzing(false); setSettling(true);
     } catch (cause) {
-      setStage("idle"); setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
+      if (photoRef.current !== photo) return;
+      setStage("idle"); setAnalyzing(false); setError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
     }
+  }
+
+  /** A few seconds after the upload: decides whether makeup is offered for this photo. Without an answer the report decides. */
+  async function checkDirection(key: string, photo: number) {
+    setCheckingDirection(true);
+    const answer = await fetch("/api/look/direction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }), signal: AbortSignal.timeout(15_000) })
+      .then(async (response) => response.ok ? await response.json() as { direction: LookDirection | null } : undefined)
+      .catch(() => undefined);
+    if (photoRef.current !== photo) return;
+    setDetected(answer?.direction ?? undefined);
+    setCheckingDirection(false);
   }
 
   function changePresentation(next: Presentation) {
-    setPresentation(next);
-    void fetch("/api/look/presentation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ presentation: next }) }).catch(() => undefined);
+    setChosenPresentation(next);
+    if (next === "feminine") setTryOnKind("makeup");
+    if (uploadedKey) void fetch("/api/look/presentation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: uploadedKey, presentation: next }) }).catch(() => undefined);
   }
 
-  async function browse() {
-    if (!preview || busy) return;
-    setTryOnError(undefined); setMode("browse");
-    try {
-      const source = await ensureUploaded();
-      if (!source) return;
-      setStage("complete");
-      requestAnimationFrame(() => document.getElementById("hairstyle-library")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-    } catch (cause) {
-      setStage("idle"); setMode(analysis ? "recommend" : "browse"); setTryOnError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
-    }
-  }
-
-  async function reference() {
-    if (!preview || busy || referenceBusy) return;
-    setTryOnError(undefined); setMode("reference");
-    try {
-      const source = await ensureUploaded();
-      if (!source) return;
-      setStage("complete");
-      requestAnimationFrame(() => document.getElementById("reference-transfer")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-    } catch (cause) {
-      setStage("idle"); setMode(analysis ? "recommend" : "browse"); setTryOnError(cause instanceof Error ? cause.message : t("Something went wrong. Please try again."));
-    }
+  function showMode(next: DiscoveryMode, target: string) {
+    setTryOnError(undefined); setMode(next);
+    requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
   }
 
   async function generateReference() {
     if (!uploadedKey || !referenceFile || generationInProgress) return;
-    setTryOnError(undefined); setNeedsCredits(false); setReferenceBusy(true); setAtTryOn(true);
-    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    setTryOnError(undefined); setNeedsCredits(false); setReferenceBusy(true);
+    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     try {
       let referenceUploadKey = referenceUploadedKey;
       if (!referenceUploadKey) {
@@ -269,7 +277,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       const first = result.results[0];
       if (!first) throw new Error(t("The image provider returned no result"));
       showOnBoard({ generationId: result.generationId, kind: "hair", url: first.url, name: result.styleName });
-      requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+      requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (cause) {
       setTryOnError(cause instanceof Error ? cause.message : t("Reference transfer failed. Please try again."));
     } finally {
@@ -279,8 +287,8 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
 
   async function generate(styleSlug: StarterHairstyleSlug) {
     if (!uploadedKey || generationInProgress) return;
-    setTryOnError(undefined); setNeedsCredits(false); setGeneratingStyle(styleSlug); setTryOnKind("hair"); setAtTryOn(true);
-    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    setTryOnError(undefined); setNeedsCredits(false); setGeneratingStyle(styleSlug); setTryOnKind("hair"); if (!analysis) setMode("browse");
+    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     try {
       const response = await fetch("/api/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uploadKey: uploadedKey, styleSlug, consultationId }) });
       if (!response.ok) throw await previewFailure(response, t("Generation failed"));
@@ -288,7 +296,7 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
       const first = result.results[0];
       if (!first) throw new Error(t("The image provider returned no result"));
       showOnBoard({ generationId: result.generationId, kind: "hair", url: first.url, name: result.styleName, styleSlug });
-      requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+      requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (cause) {
       setTryOnError(cause instanceof Error ? cause.message : t("Generation failed. Please try again."));
     } finally {
@@ -298,8 +306,8 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
 
   async function generateMakeup(lookSlug: MakeupLookSlug) {
     if (!uploadedKey || generationInProgress) return;
-    setTryOnError(undefined); setNeedsCredits(false); setGeneratingMakeup(lookSlug); setTryOnKind("makeup"); setAtTryOn(true);
-    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    setTryOnError(undefined); setNeedsCredits(false); setGeneratingMakeup(lookSlug); setTryOnKind("makeup");
+    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     try {
       const response = await fetch("/api/generations/makeup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uploadKey: uploadedKey, lookSlug, consultationId }) });
       if (!response.ok) throw await previewFailure(response, t("Generation failed"));
@@ -321,8 +329,8 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
     const look = makeup?.makeupSlug ? makeupLook(makeup.makeupSlug) : undefined;
     if (!hair || !look || generationInProgress) return;
     const hairZh = hair.nameZh ?? (locale === "zh" ? t(hair.name) : undefined);
-    setTryOnError(undefined); setNeedsCredits(false); setCombining(`${itemName(hair)} + ${itemName(makeup!)}`); setAtTryOn(true);
-    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    setTryOnError(undefined); setNeedsCredits(false); setCombining(`${itemName(hair)} + ${itemName(makeup!)}`);
+    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     try {
       const response = await fetch("/api/generations/combo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hairGenerationId: hair.generationId, lookSlug: look.slug, consultationId }) });
       if (!response.ok) throw await previewFailure(response, t("Generation failed"));
@@ -348,89 +356,74 @@ export function SelfieUploader({ initialHistory }: { initialHistory?: HomeHistor
 
   function showOnBoard(item: BoardItem) {
     setBoard((current) => addToBoard(current, item));
-    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    requestAnimationFrame(() => document.getElementById("try-on-preview")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
   const itemName = (item: Pick<BoardItem, "name" | "nameZh">) => locale === "zh" && item.nameZh ? item.nameZh : t(item.name);
 
-  const busy = stage !== "idle" && stage !== "complete";
-  const uploading = stage === "authorizing" || stage === "uploading" || stage === "saving";
+  // Only the upload blocks trying looks; the analysis runs alongside.
+  const uploading = stage !== "idle";
   const generationInProgress = Boolean(generatingStyle || generatingMakeup || referenceBusy || combining);
-  const workspaceBusy = busy || generationInProgress;
+  const workspaceBusy = uploading || generationInProgress;
   const pendingLook = generatingMakeup ? makeupLook(generatingMakeup) : undefined;
   const pending: PendingTryOn | undefined = pendingLook ? { kind: "makeup", name: itemName(pendingLook) }
     : generatingStyle ? { kind: "hair", name: t(STARTER_HAIRSTYLES.find((style) => style.slug === generatingStyle)?.name ?? "hairstyle") }
     : referenceBusy ? { kind: "hair", name: t("reference hairstyle") }
     : combining ? { kind: "combo", name: combining }
     : undefined;
-  const effectiveTryOnKind: TryOnKind = presentation === "masculine" ? "hair" : tryOnKind;
+  const direction = photoDirection({ chosen: chosenPresentation, detected, report: analysis?.look.presentation });
+  // While the photo is uploading or being checked nothing is offered yet. If the quick check fails, hairstyles are offered
+  // until the report answers; if that fails too, the user gets both and decides.
+  const options: TryOnOptions = direction ? (direction === "masculine" ? "hair" : "all") : uploading || checkingDirection || (file && !uploadedKey && !error) ? "checking" : analyzing ? "hair" : "all";
+  const presentation: Presentation = direction === "masculine" ? "masculine" : "feminine";
+  const effectiveTryOnKind: TryOnKind = options === "all" ? tryOnKind : "hair";
+  // The report recommends hairstyles for one advice set. When the other one is shown, start from its library instead.
+  const reported = analysis?.look.presentation;
+  const hairAdviceFits = !reported || reported === "unclear" || !direction || direction === "unclear" || direction === reported;
+  const effectiveMode: DiscoveryMode = mode === "recommend" && !(analysis && hairAdviceFits) ? "browse" : mode;
   const preferencesChanged = JSON.stringify(preferences) !== JSON.stringify(analysisPreferences);
-  const tryOnOpen = Boolean(analysis) || (tryOnWithoutReport && Boolean(uploadedKey));
-  useEffect(() => {
-    // The steps bar follows the scroll position: step 3 is current once the try-on section reaches the upper part of the screen.
-    const target = tryOnOpen ? document.getElementById("try-on") : null;
-    if (!target) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry) setAtTryOn(entry.isIntersecting || entry.boundingClientRect.top < 0);
-    }, { rootMargin: "0px 0px -55% 0px" });
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [tryOnOpen]);
-  const journey = journeyState({ hasPhoto: Boolean(preview), hasReport: Boolean(analysis), tryOnOpen, hasResult: board.items.length > 0, atTryOn });
+  const view = boardView(board);
+  const journey = journeyState({ hasPhoto: Boolean(preview), hasResult: Boolean(view.hair || (options === "all" && view.makeup)) });
   const scrollTo = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  const goToTryOn = (kind?: TryOnKind) => { if (kind) setTryOnKind(kind); setAtTryOn(true); scrollTo("try-on"); };
+  const goToTryOn = (kind?: TryOnKind) => { if (kind) setTryOnKind(kind); scrollTo("try-on-picker"); };
   function tryMakeupFromReport(lookSlug: MakeupLookSlug) {
-    goToTryOn("makeup");
+    setTryOnKind("makeup");
     void generateMakeup(lookSlug);
   }
   function jump(step: JourneyStep) {
-    if (step === 3) return goToTryOn();
-    setAtTryOn(false);
-    scrollTo(preview ? "look-report" : "upload-start");
-  }
-  function skipToTryOn() {
-    setTryOnWithoutReport(true); setAtTryOn(true);
-    void browse();
+    if (step === 1) return scrollTo(preview ? "look-report" : "upload-start");
+    if (step === 2) return goToTryOn();
+    scrollTo("try-on-preview");
   }
 
   return <section aria-label={t("Look advisor")} className="advisor-workspace">
     <input ref={inputRef} aria-label={t("Upload your selfie")} type="file" accept={acceptedTypes.join(",")} className="sr-only" onChange={(event) => choose(event.target.files?.[0])} />
     <input ref={referenceInputRef} aria-label={t("Upload a hairstyle reference photo")} type="file" accept={acceptedTypes.join(",")} className="sr-only" onChange={(event) => chooseReference(event.target.files?.[0])} />
-    <JourneySteps {...journey} onJump={jump} />
+    <JourneySteps {...journey} hairOnly={direction === "masculine"} onJump={jump} />
 
     {!preview ? <>
       <UploadStart onChoose={() => inputRef.current?.click()} onDrop={choose} onRestore={initialHistory?.sourceUrl ? restoreSavedLook : undefined} onPrivacy={() => router.push("/settings/privacy")} />
       {error && <p role="alert" className="mt-4 rounded-xl bg-butter/55 px-4 py-3 text-sm leading-6 text-ink/70">{t(error)}</p>}
     </> : <>
-      <section id="look-report" aria-label={t("Look report")} className="scroll-mt-20 rounded-[1.6rem] bg-white p-5 shadow-[0_24px_70px_rgba(53,43,35,.1)] sm:p-7">
-        <ReportHeader preview={preview} analysis={analysis} presentation={presentation} photosVisible={photosVisible} busy={workspaceBusy} onTogglePhotos={() => setPhotosVisible((visible) => !visible)} onUploadNew={() => inputRef.current?.click()} onRestore={file && initialHistory?.sourceUrl ? restoreSavedLook : undefined} onPresentationChange={changePresentation} />
-        {analysis
-          ? <LookReport analysis={analysis} presentation={presentation} tab={reportTab} onTabChange={(next) => { setReportTab(next); setAtTryOn(false); }} onTryOn={() => goToTryOn(presentation === "feminine" ? "makeup" : "hair")} onTryMakeup={tryMakeupFromReport} tryOnBusy={generationInProgress || !uploadedKey} />
-          : busy ? <AnalysisProgress uploading={uploading} />
-          : <StartReport onStart={analyze} onSkip={skipToTryOn} failed={Boolean(error)} />}
-        {error && <p role="alert" className="mt-4 rounded-xl bg-butter/55 px-4 py-3 text-sm leading-6 text-ink/70">{t(error)}</p>}
+      <section id="look-report" aria-label={t("Look report")} className="scroll-mt-20 rounded-[1.4rem] bg-white px-4 py-3 shadow-[0_12px_40px_rgba(53,43,35,.07)] sm:px-6">
+        <ReportHeader preview={preview} analysis={analysis} presentation={direction ? presentation : undefined} photosVisible={photosVisible} busy={workspaceBusy} uploading={uploading} analyzing={analyzing} failed={Boolean(error)} recommends={options === "all" || hairAdviceFits} open={reportOpen} controls="look-report-detail"
+          onToggleOpen={() => setReportOpen((open) => !open)} onAnalyze={() => void analyze()} onTogglePhotos={() => setPhotosVisible((visible) => !visible)} onUploadNew={() => inputRef.current?.click()} onRestore={file && initialHistory?.sourceUrl ? restoreSavedLook : undefined} onPresentationChange={changePresentation} />
+        <div id="look-report-detail" hidden={!analysis || !reportOpen} className="border-t border-ink/10 pb-3">
+          {analysis && reportOpen && <LookReport analysis={analysis} presentation={presentation} tab={reportTab} onTabChange={setReportTab} onTryOn={() => goToTryOn(presentation === "feminine" ? "makeup" : "hair")} onTryMakeup={tryMakeupFromReport} tryOnBusy={workspaceBusy || !uploadedKey} />}
+        </div>
+        {error && <p role="alert" className="my-3 rounded-xl bg-butter/55 px-4 py-3 text-sm leading-6 text-ink/70">{t(error)}</p>}
       </section>
-      {tryOnOpen && <TryOnSection
-        analysis={analysis} presentation={presentation} preview={preview} photosVisible={photosVisible} mode={mode} busy={busy} uploadedKey={uploadedKey}
+      <TryOnSection key={preview}
+        analysis={analysis} hairAdviceFits={hairAdviceFits} options={options} presentation={presentation} returning={!file} preview={preview} photosVisible={photosVisible} mode={effectiveMode} busy={uploading || settling} analyzing={analyzing} uploadedKey={uploadedKey}
         preferences={preferences} analysisPreferences={analysisPreferences} preferencesChanged={preferencesChanged}
         board={board} pending={pending} generatingStyle={generatingStyle} generatingMakeup={generatingMakeup} generationInProgress={generationInProgress}
         kind={effectiveTryOnKind} onKindChange={setTryOnKind} onGenerateMakeup={generateMakeup}
-        onSelectBoard={(id) => setBoard((current) => selectOnBoard(current, id))} onCombine={() => void combine()}
+        onSelectBoard={(id) => setBoard((current) => selectOnBoard(current, id))} onRemoveFromBoard={(kind) => setBoard((current) => removeFromBoard(current, kind))} onCombine={() => void combine()}
         referencePreview={referencePreview} referenceBusy={referenceBusy} referenceStatus={referenceStatus} copyHairColor={copyHairColor}
         error={tryOnError} needsCredits={needsCredits} quotaRefreshKey={`${generatingStyle ?? ""}:${generatingMakeup ?? ""}:${combining ?? ""}:${referenceBusy}:${uploadedKey ?? ""}`}
-        onRecommend={() => setMode("recommend")} onBrowse={browse} onReference={reference}
-        onPreferencesChange={setPreferences} onUpdateReport={analyze} onGenerate={generate}
+        onRecommend={() => showMode("recommend", "recommendations")} onBrowse={() => showMode("browse", "hairstyle-library")} onReference={() => showMode("reference", "reference-transfer")}
+        onPreferencesChange={setPreferences} onUpdateReport={() => void analyze()} onGenerate={generate}
         onChooseReference={() => referenceInputRef.current?.click()} onDropReference={chooseReference} onCopyHairColor={setCopyHairColor} onGenerateReference={generateReference}
-        onOpenResult={(id) => router.push(`/results/${id}`)} />}
+        onOpenResult={(id) => router.push(`/results/${id}`)} />
     </>}
   </section>;
-}
-
-function StartReport({ onStart, onSkip, failed }: { onStart(): void; onSkip(): void; failed: boolean }) {
-  const { t } = useI18n();
-  return <div className="mt-6 rounded-2xl bg-clay/35 p-5 text-center sm:p-7">
-    <p className="mx-auto max-w-lg text-sm leading-6 text-ink/60">{t("Color season, facial features, makeup and hairstyle advice from this selfie.")}</p>
-    <button type="button" onClick={onStart} className="button-primary mt-4"><Sparkles className="size-4" /> {failed ? t("Try the analysis again") : t("Analyze my selfie")}</button>
-    <p className="mt-3 text-xs text-ink/40">{t("Analysis included · About one minute")}</p>
-    <button type="button" onClick={onSkip} className="mt-4 text-xs font-bold text-ink/50 underline-offset-2 hover:text-coral hover:underline">{t("Skip the report and browse hairstyles")}</button>
-  </div>;
 }

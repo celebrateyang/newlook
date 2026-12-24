@@ -10,11 +10,11 @@ test("real development services: upload, advice, preview, reload, downloads, own
   await page.goto("/en/upload");
   await clerk.signIn({ page, emailAddress: data.users[0].email });
   await page.reload();
-  await page.getByLabel("Upload your selfie", { exact: true }).setInputFiles("public/images/hairstyles/catalog/french-bob-v1.webp");
+  // Choosing the selfie uploads it and starts the analysis.
   const [uploadResponse, analysisResponse] = await Promise.all([
     page.waitForResponse(r => r.url().endsWith("/api/uploads/complete") && r.request().method() === "POST", { timeout: 60_000 }),
     page.waitForResponse(r => r.url().endsWith("/api/analysis") && r.request().method() === "POST", { timeout: 180_000 }),
-    page.getByRole("button", { name: /Recommend styles for me/ }).click(),
+    page.getByLabel("Upload your selfie", { exact: true }).setInputFiles("public/images/hairstyles/catalog/french-bob-v1.webp"),
   ]);
   expect(uploadResponse.ok()).toBe(true);
   const { uploadId } = await uploadResponse.json();
@@ -23,6 +23,8 @@ test("real development services: upload, advice, preview, reload, downloads, own
   expect((await analysisResponse.json()).consultationId).toBeTruthy();
   console.log("Development upload and real analysis passed.");
   const generated = page.waitForResponse(r => r.url().endsWith("/api/generations") && r.request().method() === "POST", { timeout: 300_000 });
+  const hairTab = page.locator("#try-on-picker").getByRole("button", { name: "Try hairstyles", exact: true });
+  if (await hairTab.isVisible()) await hairTab.click();
   await page.locator("#recommendations button").first().click();
   const generationResponse = await generated;
   expect(generationResponse.ok()).toBe(true);

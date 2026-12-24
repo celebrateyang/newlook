@@ -10,7 +10,7 @@ export default async function AdminGenerationsPage({ searchParams }: { searchPar
   const { zh, tr } = await adminText(), label = adminLabels(zh);
   const data = await client.query(api.admin.generationStats, { range });
   const totalCost = data.tasks.reduce((sum, task) => sum + task.costUsd, 0);
-  const images = data.tasks.filter((task) => task.taskType !== "hair_analysis").reduce((sum, task) => sum + task.completed, 0);
+  const images = data.tasks.filter((task) => task.taskType !== "hair_analysis" && task.taskType !== "look_direction").reduce((sum, task) => sum + task.completed, 0);
 
   return <>
     <div className="flex flex-wrap items-end justify-between gap-3"><h1 className="font-display text-3xl font-bold">{tr("生成质量与 AI 成本", "Generation quality and AI cost")}</h1><RangeSwitch path="/admin/generations" current={range} zh={zh} /></div>

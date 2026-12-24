@@ -7,19 +7,19 @@ import { journeyState, type JourneyStep } from "@/lib/look/flow";
 
 export { journeyState, type JourneyStep };
 
-const STEPS: Array<{ step: JourneyStep; label: string }> = [
-  { step: 1, label: "Upload a selfie" },
-  { step: 2, label: "Look report" },
-  { step: 3, label: "Try it on" },
-];
-
-export function JourneySteps({ current, unlocked, done, onJump }: ReturnType<typeof journeyState> & { onJump(step: JourneyStep): void }) {
+/** `hairOnly`: this photo is offered hairstyles without makeup. */
+export function JourneySteps({ current, unlocked, done, hairOnly, onJump }: ReturnType<typeof journeyState> & { hairOnly: boolean; onJump(step: JourneyStep): void }) {
   const { t } = useI18n();
-  const currentLabel = STEPS.find((item) => item.step === current)?.label ?? "";
+  const steps: Array<{ step: JourneyStep; label: string }> = [
+    { step: 1, label: "Upload a selfie" },
+    { step: 2, label: hairOnly ? "Try hairstyles" : "Try makeup or a hairstyle" },
+    { step: 3, label: "See how to do it" },
+  ];
+  const currentLabel = steps.find((item) => item.step === current)?.label ?? "";
   return <nav aria-label={t("Your progress")} className="sticky top-0 z-30 -mx-5 mb-4 border-b border-ink/5 bg-ivory/90 px-5 py-2 backdrop-blur sm:mx-0 sm:rounded-full sm:border sm:border-ink/10 sm:px-2 sm:py-1.5">
     <p className="text-center text-xs font-bold text-ink/60 sm:hidden">{t("Step {current} of 3", { current: String(current) })} · <span className="text-coral">{t(currentLabel)}</span></p>
     <ol className="mt-1.5 grid grid-cols-3 gap-1 sm:mt-0">
-      {STEPS.map(({ step, label }) => {
+      {steps.map(({ step, label }) => {
         const isCurrent = step === current;
         const isDone = done[step];
         return <li key={step}>

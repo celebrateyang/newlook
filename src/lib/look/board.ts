@@ -1,5 +1,5 @@
 /**
- * Step 3 try-on board: one selfie can have hairstyle-only, makeup-only and combined (hairstyle + makeup) results.
+ * Try-on board: one selfie can have hairstyle-only, makeup-only and combined (hairstyle + makeup) results.
  * Each kind keeps its own slot, so trying a hairstyle never hides the makeup result and vice versa.
  * Design: docs/try-on-board-design.md
  */
@@ -20,15 +20,17 @@ export type BoardItem = {
   baseGenerationId?: string;
 };
 
-export type BoardState = { items: BoardItem[]; selected: Partial<Record<BoardKind, string>> };
+/** `null` in `selected` means the user took that kind off the board; its results stay in the list. */
+export type BoardState = { items: BoardItem[]; selected: Partial<Record<BoardKind, string | null>> };
 
 export const emptyBoard: BoardState = { items: [], selected: {} };
 
-/** Items newest first; each slot starts with the newest result of its kind. */
+/** Items newest first; each slot starts with the newest result of its kind. When the newest is a combination, its own pair is shown with it. */
 export function boardFrom(items: BoardItem[]): BoardState {
   const selected: BoardState["selected"] = {};
   for (const item of items) selected[item.kind] ??= item.generationId;
-  return { items, selected };
+  const state = { items, selected };
+  return items[0]?.kind === "combo" ? selectOnBoard(state, items[0].generationId) : state;
 }
 
 /** Adds a new result to the front of the board and shows it in its slot. */
@@ -52,6 +54,11 @@ export function selectOnBoard(state: BoardState, generationId: string): BoardSta
   return { ...state, selected };
 }
 
+/** Takes the hairstyle or the makeup off the board, leaving the other one as a result of its own. */
+export function removeFromBoard(state: BoardState, kind: "hair" | "makeup"): BoardState {
+  return { ...state, selected: { ...state.selected, [kind]: null } };
+}
+
 export type BoardView = {
   hair?: BoardItem;
   makeup?: BoardItem;
@@ -66,6 +73,7 @@ export type BoardView = {
 export function boardView(state: BoardState): BoardView {
   const find = (kind: BoardKind) => {
     const id = state.selected[kind];
+    if (id === null) return undefined;
     return state.items.find((item) => item.kind === kind && item.generationId === id) ?? state.items.find((item) => item.kind === kind);
   };
   const hair = find("hair");

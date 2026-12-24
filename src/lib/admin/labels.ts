@@ -5,7 +5,7 @@ type Text = [zh: string, en: string];
 const pick = (zh: boolean, text: Text | undefined, fallback: string) => text ? text[zh ? 0 : 1] : fallback;
 
 const types: Record<string, Text> = { hair: ["发型", "Hairstyle"], reference: ["参考图换发型", "Reference"], makeup: ["妆容", "Makeup"], combo: ["发型 + 妆容", "Combination"], side: ["侧面", "Side view"] };
-const tasks: Record<string, Text> = { hair_try_on: ["发型", "Hairstyle"], reference_transfer: ["参考图换发型", "Reference"], makeup_try_on: ["妆容", "Makeup"], combo_try_on: ["发型 + 妆容", "Combination"], hair_try_on_side: ["侧面", "Side view"], hair_analysis: ["形象分析", "Look analysis"] };
+const tasks: Record<string, Text> = { hair_try_on: ["发型", "Hairstyle"], reference_transfer: ["参考图换发型", "Reference"], makeup_try_on: ["妆容", "Makeup"], combo_try_on: ["发型 + 妆容", "Combination"], hair_try_on_side: ["侧面", "Side view"], hair_analysis: ["形象分析", "Look analysis"], look_direction: ["男女方向判断", "Direction check"] };
 const statuses: Record<string, Text> = { completed: ["成功", "Completed"], failed: ["失败", "Failed"], processing: ["生成中", "Processing"], queued: ["排队中", "Queued"], paid: ["已支付", "Paid"], pending: ["待支付", "Pending"], expired: ["已过期", "Expired"] };
 const reasons: Record<string, Text> = { welcome: ["新用户赠送", "Welcome"], generation: ["生成", "Generation"], refund: ["失败退回", "Refund"], purchase: ["购买", "Purchase"], expire: ["过期", "Expired"], adjustment: ["手动调整", "Adjustment"] };
 const buckets: Record<string, Text> = { daily: ["每日免费", "Daily"], gift: ["赠送", "Gift"], paid: ["购买", "Paid"] };

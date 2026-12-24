@@ -106,8 +106,12 @@ export const BEARD_STYLES = ["clean-shaven", "light-stubble", "short-boxed", "go
 
 const text = (max = 2000) => z.string().min(1).max(max);
 
+/** Which options suit a photo: makeup + hairstyles, or hairstyles + grooming. "unclear" shows both. */
+export const LOOK_DIRECTIONS = ["feminine", "masculine", "unclear"] as const;
+export type LookDirection = (typeof LOOK_DIRECTIONS)[number];
+
 export const lookSchema = z.object({
-  presentation: z.enum(["feminine", "masculine", "unclear"]),
+  presentation: z.enum(LOOK_DIRECTIONS),
   photo: z.object({
     lighting: z.enum(["natural", "warm-cast", "cool-cast", "dim", "harsh", "unclear"]),
     filterSuspected: z.boolean(),
@@ -162,6 +166,13 @@ export function normalizeLook(raw: unknown): LookReport {
   return look;
 }
 
-export function defaultPresentation(look: Pick<LookReport, "presentation">, saved?: Presentation): Presentation {
-  return saved ?? (look.presentation === "masculine" ? "masculine" : "feminine");
+/**
+ * The advice set for one photo: the owner's choice for it, else the quick check, else the full report.
+ * The quick check wins over the report so the options do not change while someone is already trying looks.
+ * Undefined means nothing has answered yet; "unclear" means the photo does not say, so both options are offered.
+ */
+export function photoDirection({ chosen, detected, report }: { chosen?: Presentation; detected?: LookDirection; report?: LookDirection }): LookDirection | undefined {
+  if (chosen) return chosen;
+  if (detected && detected !== "unclear") return detected;
+  return report ?? detected;
 }

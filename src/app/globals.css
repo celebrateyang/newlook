@@ -66,6 +66,9 @@ a,button { -webkit-tap-highlight-color:transparent; }
 .button-primary,.button-secondary { display:inline-flex; min-height:3.25rem; align-items:center; justify-content:center; gap:.65rem; border-radius:999px; padding:.85rem 1.5rem; font-size:.9rem; font-weight:700; transition:.2s ease; }
 .button-primary { background:var(--ink); color:var(--ivory); }
 .button-primary:hover { background:var(--coral); transform:translateY(-1px); }
+/* The one main action on the upload screen and the try-on board. White text on it passes 4.5:1. */
+.button-main { background:#c2432e; font-size:1rem; }
+.button-main:hover { background:var(--ink); }
 .button-secondary { border:1px solid color-mix(in srgb,var(--ink) 20%,transparent); color:var(--ink); }
 .button-secondary:hover { border-color:var(--ink); }
 .sun-glow { position:absolute; right:-12%; top:-12%; width:54vw; height:54vw; min-width:38rem; min-height:38rem; border-radius:999px; background:radial-gradient(circle,rgba(242,222,163,.6),transparent 66%); pointer-events:none; }

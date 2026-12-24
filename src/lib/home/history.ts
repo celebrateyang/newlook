@@ -9,7 +9,7 @@ import { r2Env } from "@/lib/env";
 import { createR2Client } from "@/lib/r2/client";
 import type { LookAnalysis } from "@/lib/ai/look-analysis";
 import type { AdvisorPreferences } from "../../../shared/advisor";
-import type { Presentation } from "../../../shared/look";
+import type { LookDirection, Presentation } from "../../../shared/look";
 import type { BoardItem } from "@/lib/look/board";
 
 export type HomeHistory = {
@@ -18,10 +18,12 @@ export type HomeHistory = {
   sourceMimeType: "image/jpeg" | "image/png" | "image/webp";
   sourceWidth?: number;
   sourceHeight?: number;
-  /** Step 3 board for this selfie: hairstyle, makeup and combined results, newest first. */
+  /** The owner's choice of advice set for this selfie, and what the quick check saw. */
+  direction: { chosen?: Presentation; detected?: LookDirection };
+  /** Try-on board for this selfie: hairstyle, makeup and combined results, newest first. */
   board: BoardItem[];
   /** Latest look report saved for this selfie, when one exists. */
-  report?: { consultationId: string; analysis: LookAnalysis; preferences: AdvisorPreferences; presentation?: Presentation };
+  report?: { consultationId: string; analysis: LookAnalysis; preferences: AdvisorPreferences };
 };
 
 export async function getHomeHistory(): Promise<HomeHistory | undefined> {
@@ -71,12 +73,12 @@ export async function getHomeHistory(): Promise<HomeHistory | undefined> {
     sourceMimeType: history.upload.mimeType as HomeHistory["sourceMimeType"],
     sourceWidth: history.upload.width,
     sourceHeight: history.upload.height,
+    direction: history.direction,
     board,
     report: report?.analysis.look ? {
       consultationId: report.consultationId,
       analysis: report.analysis as LookAnalysis,
       preferences: report.preferences,
-      presentation: report.presentation ?? undefined,
     } : undefined,
   };
 }
