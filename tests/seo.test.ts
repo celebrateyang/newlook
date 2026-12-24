@@ -3,6 +3,9 @@ import { pageMetadata, PUBLIC_PATHS, SITE_URL } from "../src/lib/seo/site";
 import sitemap from "../src/app/sitemap";
 import robots from "../src/app/robots";
 import { GET } from "../src/app/llms.txt/route";
+import { existsSync } from "node:fs";
+import { LANDING_PAGES, landingPage } from "../src/lib/seo/landing";
+import { getStarterHairstyle } from "../src/lib/hairstyles/catalog";
 
 test("Chinese public pages have distinct metadata and matching language canonicals", () => {
   const titles = new Set();
@@ -16,6 +19,21 @@ test("Chinese public pages have distinct metadata and matching language canonica
     expect(metadata.openGraph).toMatchObject({ locale: "zh_CN", description: metadata.description, url: metadata.alternates?.canonical });
   }
   expect(titles.size).toBe(PUBLIC_PATHS.length);
+});
+
+test("landing pages have unique bilingual copy, real images and valid parents", () => {
+  expect(LANDING_PAGES).toHaveLength(18);
+  for (const locale of ["en", "zh"] as const) {
+    for (const field of ["title", "description", "h1", "intro"] as const) expect(new Set(LANDING_PAGES.map(page => page[locale][field])).size).toBe(LANDING_PAGES.length);
+  }
+  for (const page of LANDING_PAGES) {
+    expect(existsSync(`public${page.image.src}`)).toBe(true);
+    if (page.parent) expect(landingPage(page.parent)).toBeDefined();
+    for (const style of page.styles ?? []) expect(getStarterHairstyle(style.slug)).toBeDefined();
+    expect(page.en.title.length).toBeLessThanOrEqual(60);
+    expect(page.en.description.length).toBeLessThanOrEqual(170);
+    expect(pageMetadata("en", `/en${page.route}`).title).toMatchObject({ absolute: `${page.en.title} | newself` });
+  }
 });
 
 test("private, shared, login and duplicate tool pages cannot be indexed", () => {

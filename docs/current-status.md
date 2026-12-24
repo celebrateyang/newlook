@@ -1,6 +1,17 @@
 # newself Current Status
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
+
+## Search landing pages — 2026-12-24
+
+- 18 new public pages in English and Chinese:
+  - Tools: `/hairstyle-try-on`, `/color-analysis`, `/makeup-try-on`.
+  - Makeup looks: `/makeup/<slug>` for all eight looks. The steps come from `src/lib/makeup/tutorials.ts`.
+  - Face shapes: `/face-shapes` and one page each for round, square, oval, heart, diamond and oblong.
+- Copy: `src/lib/seo/landing/`. Layout and JSON-LD: `src/components/landing-page.tsx`. A page added to `LANDING_PAGES` is listed in the sitemap, llms.txt and the homepage guide links automatically.
+- Images are existing fictional-model images; no new AI calls were made.
+- Homepage title, description and headline now lead with hairstyle and makeup try-on. The product definition is the same sentence on the homepage, the about page, JSON-LD and llms.txt.
+- Search Console on 2026-12-24: only `/en` and `/zh` were indexed, with 27 impressions in three months. The sitemap was resubmitted but still showed "couldn't fetch". Indexing was requested for the three English hairstyle pages.
 
 ## Try-first homepage flow — 2026-12-23
 

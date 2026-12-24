@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { locales, type Locale } from "@/lib/i18n/locale";
 import { translator } from "@/lib/i18n/translate";
 import { HAIRSTYLE_TOPICS, hairstyleTopic } from "@/lib/hairstyles/topics";
+import { LANDING_PAGES, landingPage } from "./landing";
 
 // Canonicals always identify the official site, including in local/preview builds.
 export const SITE_URL = "https://newself.cc";
 // "/stylists" is left out while stylist recruitment is paused: the page still works but is not listed or indexed.
-export const PUBLIC_PATHS = ["", "/about", "/pricing", "/privacy", "/terms", ...HAIRSTYLE_TOPICS.map(topic => `/hairstyles/${topic.slug}`)] as const;
+export const PUBLIC_PATHS = ["", "/about", "/pricing", "/privacy", "/terms", ...LANDING_PAGES.map(page => page.route), ...HAIRSTYLE_TOPICS.map(topic => `/hairstyles/${topic.slug}`)];
 
 const englishPages: Record<string, { title: string; description: string }> = {
   "": { title: "Free AI Hairstyle Try-On, Makeup & Color Analysis", description: "Try on hairstyles and makeup with your own picture, and get a free AI color analysis. 3 free previews for new accounts, then 1 daily." },
@@ -41,11 +42,12 @@ export function pageMetadata(locale: Locale, pathname: string): Metadata {
   const isPublic = PUBLIC_PATHS.some(path => path === route);
   const t = translator(locale);
   const topic = route.startsWith("/hairstyles/") ? hairstyleTopic(route.slice("/hairstyles/".length)) : undefined;
-  const copy = topic?.[locale] ?? (locale === "zh" ? chinesePages[route] : englishPages[route]);
+  const landing = landingPage(route);
+  const copy = topic?.[locale] ?? landing?.[locale] ?? (locale === "zh" ? chinesePages[route] : englishPages[route]);
   const title = copy?.title ?? t("newself — AI Look Advisor");
   const description = copy?.description ?? t("Find the colors, makeup and hairstyles that suit you from one selfie.");
   const socialTitle = copy ? `${title} | newself` : title;
-  const image = { url: absoluteUrl("/example-before-after.png"), width: 1536, height: 1024, alt: locale === "zh" ? "newself AI 形象顾问：自拍换发型前后示例" : "newself AI look advisor: hairstyle before and after example" };
+  const image = landing ? { url: absoluteUrl(landing.image.src), width: landing.image.size, height: landing.image.size, alt: landing.image.alt[locale] } : { url: absoluteUrl("/example-before-after.png"), width: 1536, height: 1024, alt: locale === "zh" ? "newself AI 形象顾问：自拍换发型前后示例" : "newself AI look advisor: hairstyle before and after example" };
   return {
     metadataBase: new URL(SITE_URL),
     title: { absolute: socialTitle, template: "%s | newself" },
