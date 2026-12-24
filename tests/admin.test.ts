@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { beijingDayStart, ESTIMATED_IMAGE_COST_USD, rangeStart, usageCost } from "../convex/admin";
 
 const modules = {
@@ -100,4 +100,16 @@ test("ranges start at Beijing midnight and recorded costs win over the estimate"
   expect(rangeStart("7d", now)).toBe(beijingDayStart(now) - 6 * day);
   expect(usageCost({ taskType: "hair_try_on", status: "completed", estimatedCostUsd: 0.2 })).toBe(0.2);
   expect(usageCost({ taskType: "hair_try_on", status: "failed" })).toBe(0);
+});
+
+test("manual credit grants are recorded once per reference and reject bad input", async () => {
+  const { t, ids } = await seed();
+  const grant = { clerkId: "buyer", credits: 100, reference: "test-account" };
+  expect(await t.mutation(internal.admin.grantCredits, grant)).toEqual({ granted: true, gift: 103, paid: 0 });
+  expect(await t.mutation(internal.admin.grantCredits, grant)).toEqual({ granted: false, gift: 103, paid: 0 });
+  const entries = await t.run((ctx) => ctx.db.query("creditTransactions").withIndex("by_user", (q) => q.eq("userId", ids.buyer)).collect());
+  expect(entries.filter((entry) => entry.reason === "adjustment")).toMatchObject([{ bucket: "gift", amount: 100, idempotencyKey: "adjustment:test-account" }]);
+  for (const credits of [0, -5, 1.5, 501]) await expect(t.mutation(internal.admin.grantCredits, { ...grant, credits, reference: "bad" })).rejects.toThrow("Credits must be");
+  await expect(t.mutation(internal.admin.grantCredits, { ...grant, reference: " " })).rejects.toThrow("reference is required");
+  await expect(t.mutation(internal.admin.grantCredits, { ...grant, clerkId: "nobody" })).rejects.toThrow("User not found");
 });

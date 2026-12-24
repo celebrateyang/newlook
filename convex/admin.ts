@@ -1,9 +1,10 @@
 import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { query, type QueryCtx } from "./_generated/server";
+import { internalMutation, query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireMarketplaceAdmin } from "./marketplaceFoundation";
 import { generationSubject } from "./generationSubject";
+import { grantGiftCredits } from "./generationQuota";
 
 // Operator dashboard. Every query requires the same admin account as the stylist review page
 // (MARKETPLACE_ADMIN_CLERK_IDS). The totals scan whole tables, which is fine at the current
@@ -282,5 +283,24 @@ export const generationStats = query({
       verdicts: [...verdicts.values()],
       worstStyles: [...styles.values()].filter((style) => style.problems > 0).sort((a, b) => b.problems - a.problems || a.usable - b.usable).slice(0, 10),
     };
+  },
+});
+
+const MAX_MANUAL_GRANT = 500;
+
+/**
+ * Adds free generations to one account, such as an internal test account. Internal, so it runs only from
+ * the Convex dashboard or CLI. `reference` names the grant; running the same one again adds nothing.
+ */
+export const grantCredits = internalMutation({
+  args: { clerkId: v.string(), credits: v.number(), reference: v.string() },
+  handler: async (ctx, { clerkId, credits, reference }) => {
+    if (!Number.isInteger(credits) || credits < 1 || credits > MAX_MANUAL_GRANT) throw new Error(`Credits must be a whole number from 1 to ${MAX_MANUAL_GRANT}`);
+    if (!reference.trim()) throw new Error("A reference is required");
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", clerkId)).unique();
+    if (!user || user.deleting) throw new Error("User not found");
+    const granted = await grantGiftCredits(ctx, user._id, credits, reference.trim());
+    const balance = await ctx.db.query("creditBalances").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+    return { granted, gift: balance?.gift ?? 0, paid: balance?.paid ?? 0 };
   },
 });

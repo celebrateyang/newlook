@@ -120,6 +120,16 @@ export async function grantPaidCredits(ctx: MutationCtx, userId: Id<"users">, cr
   return true;
 }
 
+/** Adds free credits by hand and records them as an adjustment. Repeating a reference changes nothing. */
+export async function grantGiftCredits(ctx: MutationCtx, userId: Id<"users">, credits: number, reference: string, now = Date.now()) {
+  const idempotencyKey = `adjustment:${reference}`;
+  if (await ctx.db.query("creditTransactions").withIndex("by_idempotency", q => q.eq("idempotencyKey", idempotencyKey)).first()) return false;
+  const balance = await ensureBalance(ctx, userId, now);
+  await ctx.db.patch(balance._id, { gift: balance.gift + credits, updatedAt: now });
+  await ctx.db.insert("creditTransactions", { userId, bucket: "gift", amount: credits, reason: "adjustment", idempotencyKey, createdAt: now });
+  return true;
+}
+
 export async function reserveAnalysis(ctx: MutationCtx, userId: Id<"users">) {
   const { start, resetAt } = quotaDay();
   const row = await dayRow(ctx, userId, start);
