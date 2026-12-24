@@ -1,12 +1,13 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { internalMutation, query, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireMarketplaceAdmin } from "./marketplaceFoundation";
 import { generationSubject } from "./generationSubject";
 import { grantGiftCredits } from "./generationQuota";
+import { MAX_MANUAL_GRANT } from "../shared/credits";
 
-// Operator dashboard. Every query requires the same admin account as the stylist review page
+// Operator dashboard. Every public function requires the same admin account as the stylist review page
 // (MARKETPLACE_ADMIN_CLERK_IDS). The totals scan whole tables, which is fine at the current
 // volume; move them to a daily rollup once a table passes tens of thousands of rows.
 
@@ -286,7 +287,24 @@ export const generationStats = query({
   },
 });
 
-const MAX_MANUAL_GRANT = 500;
+async function giveCredits(ctx: MutationCtx, user: Doc<"users"> | null, credits: number, reference: string) {
+  if (!Number.isInteger(credits) || credits < 1 || credits > MAX_MANUAL_GRANT) throw new Error(`Credits must be a whole number from 1 to ${MAX_MANUAL_GRANT}`);
+  if (!reference.trim()) throw new Error("A reference is required");
+  if (!user || user.deleting) throw new ConvexError("USER_NOT_FOUND");
+  const granted = await grantGiftCredits(ctx, user._id, credits, reference.trim());
+  const balance = await ctx.db.query("creditBalances").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
+  return { granted, gift: balance?.gift ?? 0, paid: balance?.paid ?? 0 };
+}
+
+/** The dashboard's gift button. `requestId` identifies one confirmation, so a retry adds nothing. */
+export const giftCredits = mutation({
+  args: { userId: v.id("users"), credits: v.number(), requestId: v.string() },
+  handler: async (ctx, { userId, credits, requestId }) => {
+    await requireMarketplaceAdmin(ctx);
+    if (!requestId.trim()) throw new Error("A request ID is required");
+    return await giveCredits(ctx, await ctx.db.get(userId), credits, `dashboard:${requestId.trim()}`);
+  },
+});
 
 /**
  * Adds free generations to one account, such as an internal test account. Internal, so it runs only from
@@ -295,12 +313,7 @@ const MAX_MANUAL_GRANT = 500;
 export const grantCredits = internalMutation({
   args: { clerkId: v.string(), credits: v.number(), reference: v.string() },
   handler: async (ctx, { clerkId, credits, reference }) => {
-    if (!Number.isInteger(credits) || credits < 1 || credits > MAX_MANUAL_GRANT) throw new Error(`Credits must be a whole number from 1 to ${MAX_MANUAL_GRANT}`);
-    if (!reference.trim()) throw new Error("A reference is required");
     const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", clerkId)).unique();
-    if (!user || user.deleting) throw new Error("User not found");
-    const granted = await grantGiftCredits(ctx, user._id, credits, reference.trim());
-    const balance = await ctx.db.query("creditBalances").withIndex("by_user", (q) => q.eq("userId", user._id)).unique();
-    return { granted, gift: balance?.gift ?? 0, paid: balance?.paid ?? 0 };
+    return await giveCredits(ctx, user, credits, reference);
   },
 });

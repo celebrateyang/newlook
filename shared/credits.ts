@@ -6,6 +6,8 @@ export const DAILY_ANALYSIS_LIMIT = 3;
 export const PAID_CREDIT_VALIDITY_MS = 365 * 86_400_000;
 export const PAYMENT_ORDER_TTL_MS = 2 * 3_600_000;
 export const MAX_PENDING_ORDERS_PER_HOUR = 10;
+/** Most credits an admin can give an account in one go. */
+export const MAX_MANUAL_GRANT = 500;
 
 export type PaymentChannel = "wechat" | "stripe";
 

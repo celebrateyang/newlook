@@ -111,5 +111,18 @@ test("manual credit grants are recorded once per reference and reject bad input"
   expect(entries.filter((entry) => entry.reason === "adjustment")).toMatchObject([{ bucket: "gift", amount: 100, idempotencyKey: "adjustment:test-account" }]);
   for (const credits of [0, -5, 1.5, 501]) await expect(t.mutation(internal.admin.grantCredits, { ...grant, credits, reference: "bad" })).rejects.toThrow("Credits must be");
   await expect(t.mutation(internal.admin.grantCredits, { ...grant, reference: " " })).rejects.toThrow("reference is required");
-  await expect(t.mutation(internal.admin.grantCredits, { ...grant, clerkId: "nobody" })).rejects.toThrow("User not found");
+  await expect(t.mutation(internal.admin.grantCredits, { ...grant, clerkId: "nobody" })).rejects.toThrow("USER_NOT_FOUND");
+});
+
+test("only the admin can gift credits from the dashboard, and a retry adds nothing", async () => {
+  const { t, ids, admin, stranger } = await seed();
+  const gift = { userId: ids.buyer, credits: 30, requestId: "request-1" };
+  await expect(t.mutation(api.admin.giftCredits, gift)).rejects.toThrow();
+  await expect(stranger.mutation(api.admin.giftCredits, gift)).rejects.toThrow("FORBIDDEN");
+  expect(await admin.mutation(api.admin.giftCredits, gift)).toEqual({ granted: true, gift: 33, paid: 0 });
+  expect(await admin.mutation(api.admin.giftCredits, gift)).toEqual({ granted: false, gift: 33, paid: 0 });
+  expect(await admin.mutation(api.admin.giftCredits, { ...gift, requestId: "request-2" })).toEqual({ granted: true, gift: 63, paid: 0 });
+  await expect(admin.mutation(api.admin.giftCredits, { ...gift, credits: 501, requestId: "request-3" })).rejects.toThrow("Credits must be");
+  await t.run((ctx) => ctx.db.patch(ids.buyer, { deleting: true }));
+  await expect(admin.mutation(api.admin.giftCredits, { ...gift, requestId: "request-4" })).rejects.toThrow("USER_NOT_FOUND");
 });

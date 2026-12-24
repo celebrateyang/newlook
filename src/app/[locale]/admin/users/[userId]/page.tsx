@@ -8,6 +8,7 @@ import { adminText, requireAdminConvex, seconds, signImages, when, yuan } from "
 import { adminLabels } from "@/lib/admin/labels";
 import { getStarterHairstyle } from "@/lib/hairstyles/catalog";
 import { Panel, Stat, Table } from "@/components/admin/ui";
+import { GrantCredits } from "@/components/admin/grant-credits";
 
 export default async function AdminUserPage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params;
@@ -33,6 +34,10 @@ export default async function AdminUserPage({ params }: { params: Promise<{ user
       <Stat label={tr("效果图", "Previews")} value={data.generations.filter((generation) => generation.status === "completed").length} note={tr(`失败 ${data.generations.filter((generation) => generation.status === "failed").length}`, `${data.generations.filter((generation) => generation.status === "failed").length} failed`)} />
       <Stat label={tr("来源", "Source")} value={data.acquisition?.source ?? data.acquisition?.referrerHost ?? tr("直接访问", "Direct")} note={[data.acquisition?.medium, data.acquisition?.campaign, data.acquisition?.landingPath].filter(Boolean).join(" · ") || undefined} />
     </div>
+
+    {!data.user.deleting && <Panel title={tr("赠送次数", "Gift credits")} note={tr("加到赠送次数里，不会过期，并记入下面的次数流水。用户不会收到通知。", "Added to gift credits, which do not expire, and recorded in the ledger below. The user is not notified.")}>
+      <GrantCredits userId={data.user.userId} account={email ?? data.user.clerkId} />
+    </Panel>}
 
     <Panel title={tr(`上传的照片（${data.uploads.length}）`, `Uploaded photos (${data.uploads.length})`)}>
       {data.uploads.length ? <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-6">{data.uploads.map((upload) => <figure key={upload.uploadId}>
