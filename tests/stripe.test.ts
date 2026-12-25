@@ -61,6 +61,11 @@ test("a signed paid webhook hands the exact amount to fulfillment", async () => 
   expect(mutationArgs("payments:fulfill")).toMatchObject([{ outTradeNo: TRADE_NO, providerTransactionId: "pi_123", amount: 499, currency: "USD", paidAt: 1_790_000_000_000 }]);
 });
 
+test("a payment in local currency is still checked against the dollar price", async () => {
+  expect((await deliver("checkout.session.completed", { ...session, presentment_details: { presentment_amount: 485, presentment_currency: "eur" } })).status).toBe(200);
+  expect(mutationArgs("payments:fulfill")).toMatchObject([{ amount: 499, currency: "USD" }]);
+});
+
 test("forged, unpaid and unrelated webhooks grant nothing", async () => {
   expect((await deliver("checkout.session.completed", session, "whsec_wrong")).status).toBe(400);
   expect((await deliver("checkout.session.completed", { ...session, payment_status: "unpaid" })).status).toBe(200);
@@ -84,7 +89,7 @@ test("checkout charges the server price and returns to the pricing page", async 
   const response = await checkout("usd_starter");
   expect(await response.json()).toEqual({ url: "https://checkout.stripe.com/c/pay/test" });
   const [params] = mocks.create.mock.calls[0], outTradeNo = params.client_reference_id;
-  expect(params).toMatchObject({ mode: "payment", line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: 499 } }], success_url: `https://newself.cc/en/pricing?order=${outTradeNo}`, cancel_url: "https://newself.cc/en/pricing" });
+  expect(params).toMatchObject({ mode: "payment", adaptive_pricing: { enabled: true }, line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: 499 } }], success_url: `https://newself.cc/en/pricing?order=${outTradeNo}`, cancel_url: "https://newself.cc/en/pricing" });
   expect(mutationArgs("payments:attachStripeSession")).toEqual([{ outTradeNo, sessionId: SESSION_ID }]);
 });
 

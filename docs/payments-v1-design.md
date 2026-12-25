@@ -63,7 +63,7 @@ V1 只做 Native 扫码。微信内打开网页（JSAPI，需要服务号 openid
 
 ## 6. Stripe（托管 Checkout，一次性付款）
 
-1. `POST /api/payments/stripe/checkout`：登录用户提交商品 ID → Convex 建 pending 订单 → 创建 Checkout Session（2 小时过期，`client_reference_id` 为订单号，关闭 Adaptive Pricing，买家按标价付美元）→ 保存 Session ID → 浏览器跳转到 Stripe。
+1. `POST /api/payments/stripe/checkout`：登录用户提交商品 ID → Convex 建 pending 订单 → 创建 Checkout Session（2 小时过期，`client_reference_id` 为订单号，开启 Adaptive Pricing，买家可选当地货币，换汇费由买家承担；Session 的 `amount_total` 和 `currency` 仍为美元，按标价核对）→ 保存 Session ID → 浏览器跳转到 Stripe。
 2. `POST /api/payments/stripe/webhook`：用原始请求体验签；处理 `checkout.session.completed` 和 `checkout.session.async_payment_succeeded`，仅在 `payment_status = paid` 且 `metadata.app = newself` 时走同一个 `payments.fulfill`。
 3. 付款后返回 `/pricing?order=<订单号>`，页面轮询订单接口；webhook 延迟时用 Session ID 主动查询 Stripe。
 

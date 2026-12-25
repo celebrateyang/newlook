@@ -24,8 +24,9 @@ export async function createCheckoutSession(input: CheckoutInput) {
     mode: "payment",
     client_reference_id: input.outTradeNo,
     line_items: [{ quantity: 1, price_data: { currency: input.currency.toLowerCase(), unit_amount: input.amount, product_data: { name: input.description } } }],
-    // The buyer pays exactly the listed price; the order check compares this amount and currency.
-    adaptive_pricing: { enabled: false },
+    // Buyers may pay in their local currency. amount_total and currency on the session stay in USD
+    // (presentment_details holds the local amount), so the order check still compares the listed price.
+    adaptive_pricing: { enabled: true },
     metadata: { app: "newself", outTradeNo: input.outTradeNo },
     payment_intent_data: { metadata: { app: "newself", outTradeNo: input.outTradeNo } },
     locale: input.locale ?? "auto",

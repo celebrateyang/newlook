@@ -11,7 +11,7 @@ Last updated: 2026-12-25
 - Deployment: the Convex schema and functions must be deployed together with the site.
 - Tested on 2026-12-25 with a Stripe test key and the development Convex deployment: a signed-in $4.99 test-card purchase was confirmed by looking the session up on return, and granted 30 credits once.
 - Live on 2026-12-25 with a restricted key (Checkout Sessions: write). A real card purchase at a temporary $1 price was granted 30 credits once by the Stripe webhook; the price was then restored to $4.99.
-- Known limit: cards that cannot pay in USD are declined ("Your card doesn't support this currency"). Adaptive Pricing is off; turning it on needs the amount check retested.
+- Local currency payment (Stripe Adaptive Pricing) is on: Checkout offers the buyer's currency or USD, and the buyer pays Stripe's conversion fee. Tested with a test card on the development deployment: a EUR 4.85 payment was reported as USD 4.99 and granted 30 credits once. A card whose currency differs from the buyer's location can still be declined.
 - Not tested yet: a live refund.
 
 ## Search landing pages — 2026-12-24
