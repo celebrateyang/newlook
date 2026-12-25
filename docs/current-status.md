@@ -10,7 +10,9 @@ Last updated: 2026-12-25
 - Credit packs are now non-refundable, except where the law requires otherwise (user decision, 2026-12-25); this replaces the 7-day refund for unused packs. Missing credits and duplicate charges are corrected. An exceptional refund is made in the Stripe Dashboard and does not take credits back automatically.
 - Deployment: the Convex schema and functions must be deployed together with the site.
 - Tested on 2026-12-25 with a Stripe test key and the development Convex deployment: a signed-in $4.99 test-card purchase was confirmed by looking the session up on return, and granted 30 credits once.
-- Not tested yet: a webhook delivered by Stripe, and any live payment.
+- Live on 2026-12-25 with a restricted key (Checkout Sessions: write). A real card purchase at a temporary $1 price was granted 30 credits once by the Stripe webhook; the price was then restored to $4.99.
+- Known limit: cards that cannot pay in USD are declined ("Your card doesn't support this currency"). Adaptive Pricing is off; turning it on needs the amount check retested.
+- Not tested yet: a live refund.
 
 ## Search landing pages — 2026-12-24
 
