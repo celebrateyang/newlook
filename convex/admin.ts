@@ -6,6 +6,7 @@ import { requireMarketplaceAdmin } from "./marketplaceFoundation";
 import { generationSubject } from "./generationSubject";
 import { grantGiftCredits } from "./generationQuota";
 import { MAX_MANUAL_GRANT } from "../shared/credits";
+import { sumMoney } from "../shared/credits";
 
 // Operator dashboard. Every public function requires the same admin account as the stylist review page
 // (MARKETPLACE_ADMIN_CLERK_IDS). The totals scan whole tables, which is fine at the current
@@ -114,11 +115,14 @@ export const overview = query({
     ];
 
     const days = Math.round((beijingDayStart(now) - since) / DAY) + 1;
-    const daily = Array.from({ length: days }, (_, index) => ({ dayStart: since + index * DAY, signups: 0, previews: 0, revenue: 0 }));
+    const daily = Array.from({ length: days }, (_, index) => ({ dayStart: since + index * DAY, signups: 0, previews: 0, revenue: sumMoney([]) }));
     const bucket = (time: number) => daily[Math.floor((beijingDayStart(time) - since) / DAY)];
     for (const user of users) if (inRange(user.createdAt)) bucket(user.createdAt).signups += 1;
     for (const generation of completed) if (inRange(generation.createdAt)) bucket(generation.createdAt).previews += 1;
-    for (const order of paid) if (inRange(order.paidAt)) bucket(order.paidAt!).revenue += order.amount;
+    for (const order of paid) if (inRange(order.paidAt)) {
+      const day = bucket(order.paidAt!);
+      day.revenue = sumMoney([{ amount: day.revenue.CNY, currency: "CNY" }, { amount: day.revenue.USD, currency: "USD" }, order]);
+    }
 
     return {
       since,
@@ -128,14 +132,14 @@ export const overview = query({
         reports: sessions.filter((session) => inRange(session.createdAt)).length,
         previews,
         paidOrders: paid.filter((order) => inRange(order.paidAt)).length,
-        revenue: paid.filter((order) => inRange(order.paidAt)).reduce((sum, order) => sum + order.amount, 0),
+        revenue: sumMoney(paid.filter((order) => inRange(order.paidAt))),
         aiCostUsd: rangeUsage.reduce((sum, row) => sum + usageCost(row), 0),
         aiCalls: rangeUsage.length,
         aiCallsWithRecordedCost: rangeUsage.filter(costRecorded).length,
         failed: finished.filter((generation) => generation.status === "failed").length,
         finished: finished.length,
       },
-      allTime: { users: users.length, payingUsers: new Set(paid.map((order) => order.userId)).size, revenue: paid.reduce((sum, order) => sum + order.amount, 0) },
+      allTime: { users: users.length, payingUsers: new Set(paid.map((order) => order.userId)).size, revenue: sumMoney(paid) },
       funnel,
       daily,
     };
@@ -162,7 +166,7 @@ export const users = query({
         reports: sessions.length,
         previews: generations.filter((generation) => generation.status === "completed").length,
         gift: balance?.gift ?? 0, paid: balance?.paid ?? 0,
-        spent: orders.filter((order) => order.status === "paid").reduce((sum, order) => sum + order.amount, 0),
+        spent: sumMoney(orders.filter((order) => order.status === "paid")),
       };
     }));
     return { ...page, page: rows };
@@ -204,7 +208,7 @@ export const user = query({
       uploads: uploads.map((upload) => ({ uploadId: upload._id, type: upload.type, r2Key: upload.r2Key, createdAt: upload.createdAt })),
       reports: sessions.map((session) => ({ sessionId: session._id, uploadId: session.uploadId, createdAt: session.createdAt, locale: session.locale, model: session.model, summary: readAnalysis(session.analysisJson) })),
       generations: generationRows,
-      orders: orders.map((order) => ({ outTradeNo: order.outTradeNo, productId: order.productId, amount: order.amount, credits: order.credits, status: order.status, paidAt: order.paidAt, createdAt: order.createdAt, mismatch: order.mismatch })),
+      orders: orders.map((order) => ({ outTradeNo: order.outTradeNo, productId: order.productId, amount: order.amount, currency: order.currency, credits: order.credits, status: order.status, paidAt: order.paidAt, createdAt: order.createdAt, mismatch: order.mismatch })),
       ledger: ledger.map((entry) => ({ bucket: entry.bucket, amount: entry.amount, reason: entry.reason, createdAt: entry.createdAt, refundedAt: entry.refundedAt })),
       sharing: { polls: polls.length, pollRatings: polls.reduce((sum, poll) => sum + Math.max(0, ...poll.counts), 0), shares: shares.length, shareRatings: shares.reduce((sum, share) => sum + share.ratingCount, 0) },
     };
@@ -220,20 +224,24 @@ export const orders = query({
     const paid = all.filter((order) => order.status === "paid");
     const perUser = new Map<string, number>();
     for (const order of paid) if (order.userId) perUser.set(order.userId, (perUser.get(order.userId) ?? 0) + 1);
-    const products = new Map<string, { productId: string; orders: number; revenue: number }>();
+    const products = new Map<string, { productId: string; currency: string; orders: number; revenue: number }>();
     for (const order of paid) {
-      const row = products.get(order.productId) ?? { productId: order.productId, orders: 0, revenue: 0 };
+      const row = products.get(order.productId) ?? { productId: order.productId, currency: order.currency, orders: 0, revenue: 0 };
       row.orders += 1; row.revenue += order.amount; products.set(order.productId, row);
     }
+    const average = (currency: "CNY" | "USD") => {
+      const matching = paid.filter((order) => order.currency === currency);
+      return matching.length ? Math.round(sumMoney(matching)[currency] / matching.length) : 0;
+    };
     return {
       summary: {
-        revenue: paid.reduce((sum, order) => sum + order.amount, 0), paidOrders: paid.length, payingUsers: perUser.size,
+        revenue: sumMoney(paid), paidOrders: paid.length, payingUsers: perUser.size,
         repeatUsers: [...perUser.values()].filter((count) => count > 1).length,
-        averageOrder: paid.length ? Math.round(paid.reduce((sum, order) => sum + order.amount, 0) / paid.length) : 0,
+        averageOrder: { CNY: average("CNY"), USD: average("USD") },
         products: [...products.values()],
       },
       orders: all.slice(0, 200).map((order) => ({
-        outTradeNo: order.outTradeNo, providerTransactionId: order.providerTransactionId, productId: order.productId, amount: order.amount, credits: order.credits,
+        outTradeNo: order.outTradeNo, providerTransactionId: order.providerTransactionId, productId: order.productId, amount: order.amount, currency: order.currency, credits: order.credits,
         status: order.status === "paid" ? "paid" as const : order.expiresAt < now ? "expired" as const : "pending" as const,
         paidAt: order.paidAt, createdAt: order.createdAt, userId: order.userId, mismatch: order.mismatch,
       })),

@@ -1,6 +1,6 @@
 import { api } from "../../../../../convex/_generated/api";
 import Link from "@/components/localized-link";
-import { adminText, requireAdminConvex, when, yuan } from "@/lib/admin/server";
+import { adminText, requireAdminConvex, when, money } from "@/lib/admin/server";
 import { adminLabels } from "@/lib/admin/labels";
 import { Panel, Table } from "@/components/admin/ui";
 
@@ -22,7 +22,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
           user.reports,
           user.previews,
           tr(`赠送 ${user.gift} · 购买 ${user.paid}`, `Gift ${user.gift} · Paid ${user.paid}`),
-          user.spent ? <strong key="s">{yuan(user.spent)}</strong> : "—",
+          user.spent.CNY || user.spent.USD ? <strong key="s">{money(user.spent)}</strong> : "—",
           when(user.lastActive),
           <span key="l" className="flex gap-2">{user.deleting && <span className="rounded-full bg-butter px-2 text-xs">{tr("删除中", "Deleting")}</span>}<Link href={`/admin/users/${user.userId}`} className="font-bold text-coral underline">{tr("详情", "Details")}</Link></span>,
         ])} />

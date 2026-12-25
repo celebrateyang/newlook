@@ -1,6 +1,16 @@
 # newself Current Status
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
+
+## Stripe card payments — 2026-12-25
+
+- Buyers outside China can pay by card in USD: $4.99 for 30 credits, $9.99 for 70, $19.99 for 160. It uses Stripe's hosted Checkout and the existing order and credit grant logic. Design: `docs/payments-v1-design.md`, section 6.
+- The pricing page shows card payment only when `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are both set. English defaults to card, Chinese to WeChat Pay; buyers can switch.
+- Admin revenue is now shown per currency. Terms, privacy, pricing SEO text and FAQs mention both providers.
+- Credit packs are now non-refundable, except where the law requires otherwise (user decision, 2026-12-25); this replaces the 7-day refund for unused packs. Missing credits and duplicate charges are corrected. An exceptional refund is made in the Stripe Dashboard and does not take credits back automatically.
+- Deployment: the Convex schema and functions must be deployed together with the site.
+- Tested on 2026-12-25 with a Stripe test key and the development Convex deployment: a signed-in $4.99 test-card purchase was confirmed by looking the session up on return, and granted 30 credits once.
+- Not tested yet: a webhook delivered by Stripe, and any live payment.
 
 ## Search landing pages — 2026-12-24
 

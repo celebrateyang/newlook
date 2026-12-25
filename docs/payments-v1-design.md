@@ -1,7 +1,7 @@
 # 免费额度与次数包 V1 设计
 
 日期：2026-12-09（Asia/Shanghai）  
-状态：用户已同意方案；本轮实现次数账本、新免费额度与微信 Native 支付。微信支付须用真实商户凭据验证后才能宣称可用；Stripe 为第二步。  
+状态：用户已同意方案；本轮实现次数账本、新免费额度与微信 Native 支付。微信支付须用真实商户凭据验证后才能宣称可用；Stripe Checkout 代码已于 2026-12-25 实现，同样须用真实账户验证。  
 关联：[产品规格](product-spec-v2.md)、[当前状态](current-status.md)
 
 ## 1. 背景
@@ -31,11 +31,11 @@
 | `cny_popular` | 推荐包 | ¥19.9 | 30 |
 | `cny_season` | 换发季 | ¥39.9 | 70 |
 
-Stripe（第二步）：$4.99 / 30 次、$9.99 / 70 次、$19.99 / 160 次。
+Stripe（美元）：`usd_starter` $4.99 / 30 次、`usd_popular` $9.99 / 70 次、`usd_season` $19.99 / 160 次。
 
 - 商品与价格只在服务端 `shared/credits.ts` 定义，下单只接受商品 ID。
 - 购买次数有效期 365 天；每次新购买把全部已购次数的有效期顺延到购买后 365 天。赠送次数不过期。
-- 未使用过的套餐 7 天内可全额退款，已使用的不退。V1 退款由人工在微信商户平台处理，再在后台扣回次数（暂无自助退款）。
+- 不退款（2026-12-25 用户决定，取代原来的“未使用 7 天内可退”），法律另有规定的除外。未到账或重复扣款须更正；确需退款时人工在支付平台处理。
 - 不做订阅；以后视转化数据考虑不自动续费的月卡。
 
 ## 4. 数据模型（Convex）
@@ -61,7 +61,15 @@ V1 只做 Native 扫码。微信内打开网页（JSAPI，需要服务号 openid
 
 环境变量（只放 `.env.local` 和 Vercel）：`WECHATPAY_MCH_ID`、`WECHATPAY_APP_ID`、`WECHATPAY_SERIAL_NO`、`WECHATPAY_API_V3_KEY`、`WECHATPAY_PRIVATE_KEY`（PEM 原文）或 `WECHATPAY_PRIVATE_KEY_PATH`、`WECHATPAY_NOTIFY_URL`（默认 `https://newself.cc/api/payments/wechat/notify`）。Convex 端复用 `SHARING_SIGNING_SECRET` 验证发放签名。
 
-## 6. 验收
+## 6. Stripe（托管 Checkout，一次性付款）
+
+1. `POST /api/payments/stripe/checkout`：登录用户提交商品 ID → Convex 建 pending 订单 → 创建 Checkout Session（2 小时过期，`client_reference_id` 为订单号，关闭 Adaptive Pricing，买家按标价付美元）→ 保存 Session ID → 浏览器跳转到 Stripe。
+2. `POST /api/payments/stripe/webhook`：用原始请求体验签；处理 `checkout.session.completed` 和 `checkout.session.async_payment_succeeded`，仅在 `payment_status = paid` 且 `metadata.app = newself` 时走同一个 `payments.fulfill`。
+3. 付款后返回 `/pricing?order=<订单号>`，页面轮询订单接口；webhook 延迟时用 Session ID 主动查询 Stripe。
+
+环境变量：`STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET`。两个都设置后价格页才显示银行卡支付；英文默认银行卡，中文默认微信支付，可切换。支付方式（Apple Pay、Google Pay 等）在 Stripe 后台管理。退款在 Stripe 后台人工处理，网站不会自动扣回次数。后台收入按人民币和美元分别统计。
+
+## 7. 验收
 
 - 新账号：3 次赠送 + 每日 1 次；用完返回 402 `NO_GENERATION_CREDITS` 并引导购买。
 - 失败返还、侧面生成结算后不可退回、并发不超扣。

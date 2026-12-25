@@ -1,5 +1,5 @@
 import { api } from "../../../../convex/_generated/api";
-import { adminText, readRange, requireAdminConvex, when, yuan } from "@/lib/admin/server";
+import { adminText, readRange, requireAdminConvex, when, money } from "@/lib/admin/server";
 import { adminLabels } from "@/lib/admin/labels";
 import { Panel, RangeSwitch, Stat, Table } from "@/components/admin/ui";
 
@@ -13,7 +13,9 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
   const failureRate = totals.finished ? `${Math.round((totals.failed / totals.finished) * 100)}%` : "—";
   const top = data.funnel[0]?.users ?? 0;
   const peak = Math.max(1, ...data.daily.map((day) => day.previews), ...data.daily.map((day) => day.signups));
-  const peakRevenue = Math.max(1, ...data.daily.map((day) => day.revenue));
+  // Bar length only: a rough rate puts both currencies on one scale. The text shows the exact amounts.
+  const revenueBar = (day: (typeof data.daily)[number]) => day.revenue.CNY + day.revenue.USD * 7;
+  const peakRevenue = Math.max(1, ...data.daily.map(revenueBar));
 
   return <>
     <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="font-display text-3xl font-bold">{tr("总览", "Overview")}</h1><p className="mt-1 text-xs text-ink/50">{tr(`从 ${when(data.since, false)} 起（北京时间）`, `Since ${when(data.since, false)} (Beijing time)`)}</p></div><RangeSwitch path="/admin" current={range} zh={zh} /></div>
@@ -23,11 +25,11 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       <Stat label={tr("形象报告", "Reports")} value={totals.reports} />
       <Stat label={tr("效果图", "Previews")} value={previews} note={(["makeup", "hair", "combo", "reference", "side"] as const).map((type) => `${label.type(type)} ${totals.previews[type]}`).join(" · ")} />
       <Stat label={tr("付费订单", "Paid orders")} value={totals.paidOrders} />
-      <Stat label={tr("收入", "Revenue")} value={yuan(totals.revenue)} />
+      <Stat label={tr("收入", "Revenue")} value={money(totals.revenue)} />
       <Stat label={tr("AI 成本", "AI cost")} value={`$${totals.aiCostUsd.toFixed(2)}`} note={totals.aiCalls === totals.aiCallsWithRecordedCost ? tr(`${totals.aiCalls} 次调用，全部按实际用量计价`, `${totals.aiCalls} calls, all priced from usage`) : tr(`${totals.aiCalls} 次调用，${totals.aiCallsWithRecordedCost} 次按实际用量，其余按每张图 $0.058 估算`, `${totals.aiCalls} calls, ${totals.aiCallsWithRecordedCost} priced from usage, the rest at $0.058 per image`)} />
       <Stat label={tr("生成失败率", "Failure rate")} value={failureRate} note={tr(`${totals.failed} / ${totals.finished} 次`, `${totals.failed} of ${totals.finished}`)} />
     </div>
-    <p className="mt-3 text-xs text-ink/50">{tr(`累计：${data.allTime.users} 个用户，${data.allTime.payingUsers} 个付费用户，收入 ${yuan(data.allTime.revenue)}`, `All time: ${data.allTime.users} users, ${data.allTime.payingUsers} paying, ${yuan(data.allTime.revenue)} revenue`)}</p>
+    <p className="mt-3 text-xs text-ink/50">{tr(`累计：${data.allTime.users} 个用户，${data.allTime.payingUsers} 个付费用户，收入 ${money(data.allTime.revenue)}`, `All time: ${data.allTime.users} users, ${data.allTime.payingUsers} paying, ${money(data.allTime.revenue)} revenue`)}</p>
 
     <Panel title={tr("转化漏斗", "Funnel")} note={tr("这段时间注册的用户，到现在为止走到了哪一步。", "Of the people who signed up in this range, how far each has got so far.")}>
       <div className="space-y-2">{data.funnel.map((step) => {
@@ -41,7 +43,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
         when(day.dayStart, false),
         <Bar key="s" value={day.signups} peak={peak} />,
         <Bar key="p" value={day.previews} peak={peak} />,
-        <Bar key="r" value={day.revenue} peak={peakRevenue} text={yuan(day.revenue)} />,
+        <Bar key="r" value={revenueBar(day)} peak={peakRevenue} text={money(day.revenue)} />,
       ])} />
     </Panel>
   </>;

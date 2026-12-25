@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { grantPaidCredits } from "./generationQuota";
-import { creditProduct, fulfillMessage, MAX_PENDING_ORDERS_PER_HOUR, OUT_TRADE_NO_PATTERN, PAYMENT_ORDER_TTL_MS } from "../shared/credits";
+import { creditProduct, fulfillMessage, MAX_PENDING_ORDERS_PER_HOUR, OUT_TRADE_NO_PATTERN, PAYMENT_ORDER_TTL_MS, STRIPE_SESSION_PATTERN } from "../shared/credits";
 
 const FULFILL_SIGNATURE_WINDOW_MS = 5 * 60_000;
 
@@ -25,7 +25,7 @@ async function currentUser(ctx: MutationCtx) {
 }
 
 export const createOrder = mutation({
-  args: { productId: v.string(), outTradeNo: v.string(), provider: v.literal("wechat") },
+  args: { productId: v.string(), outTradeNo: v.string(), provider: v.union(v.literal("wechat"), v.literal("stripe")) },
   handler: async (ctx, args) => {
     const { identity, user: existing } = await currentUser(ctx);
     const product = creditProduct(args.productId);
@@ -52,6 +52,17 @@ export const attachCheckout = mutation({
   },
 });
 
+/** Remembers the Stripe Checkout Session so the server can look the payment up if the webhook is late. */
+export const attachStripeSession = mutation({
+  args: { outTradeNo: v.string(), sessionId: v.string() },
+  handler: async (ctx, args) => {
+    const { user } = await currentUser(ctx);
+    const order = await ctx.db.query("orders").withIndex("by_out_trade_no", q => q.eq("outTradeNo", args.outTradeNo)).unique();
+    if (!user || !order || order.userId !== user._id || order.provider !== "stripe" || order.status !== "pending" || !STRIPE_SESSION_PATTERN.test(args.sessionId)) throw new Error("Order not found");
+    await ctx.db.patch(order._id, { checkoutSessionId: args.sessionId, updatedAt: Date.now() });
+  },
+});
+
 export const orderMine = query({
   args: { outTradeNo: v.string() },
   handler: async (ctx, args) => {
@@ -60,7 +71,7 @@ export const orderMine = query({
     const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).unique();
     const order = await ctx.db.query("orders").withIndex("by_out_trade_no", q => q.eq("outTradeNo", args.outTradeNo)).unique();
     if (!user || !order || order.userId !== user._id) return null;
-    return { outTradeNo: order.outTradeNo, provider: order.provider, productId: order.productId, amount: order.amount, currency: order.currency, credits: order.credits, status: order.status, paidAt: order.paidAt, expiresAt: order.expiresAt };
+    return { outTradeNo: order.outTradeNo, provider: order.provider, productId: order.productId, amount: order.amount, currency: order.currency, credits: order.credits, status: order.status, paidAt: order.paidAt, expiresAt: order.expiresAt, checkoutSessionId: order.checkoutSessionId };
   },
 });
 

@@ -60,13 +60,13 @@ test("overview counts this range's sign-ups, previews, revenue and funnel", asyn
   const data = await admin.query(api.admin.overview, { range: "7d" });
   expect(data.totals.signups).toBe(1);
   expect(data.totals.previews).toMatchObject({ hair: 1, combo: 1, makeup: 0 });
-  expect(data.totals).toMatchObject({ uploads: 1, reports: 1, paidOrders: 1, revenue: 1990, failed: 1, finished: 3 });
+  expect(data.totals).toMatchObject({ uploads: 1, reports: 1, paidOrders: 1, revenue: { CNY: 1990, USD: 0 }, failed: 1, finished: 3 });
   expect(data.totals.aiCostUsd).toBeCloseTo(2 * ESTIMATED_IMAGE_COST_USD);
   expect(data.totals).toMatchObject({ aiCalls: 4, aiCallsWithRecordedCost: 0 });
   expect(data.funnel.map((step) => step.users)).toEqual([1, 1, 1, 1, 1, 1]);
   expect(data.daily).toHaveLength(7);
-  expect(data.daily.reduce((sum, row) => sum + row.revenue, 0)).toBe(1990);
-  expect(data.allTime).toMatchObject({ users: 2, payingUsers: 1, revenue: 1990 });
+  expect(data.daily.reduce((sum, row) => sum + row.revenue.CNY, 0)).toBe(1990);
+  expect(data.allTime).toMatchObject({ users: 2, payingUsers: 1, revenue: { CNY: 1990, USD: 0 } });
   expect((await admin.query(api.admin.overview, { range: "today" })).totals.signups).toBe(0);
 });
 
@@ -79,10 +79,10 @@ test("user detail, orders and generation stats give the admin the full picture",
   expect(user?.generations[2].results[0]).toMatchObject({ view: "front", verdict: "face_changed" });
 
   const list = await admin.query(api.admin.users, { paginationOpts: { numItems: 10, cursor: null } });
-  expect(list.page.find((row) => row.userId === ids.buyer)).toMatchObject({ reports: 1, previews: 2, spent: 1990 });
+  expect(list.page.find((row) => row.userId === ids.buyer)).toMatchObject({ reports: 1, previews: 2, spent: { CNY: 1990, USD: 0 } });
 
   const orders = await admin.query(api.admin.orders, {});
-  expect(orders.summary).toMatchObject({ revenue: 1990, paidOrders: 1, payingUsers: 1, repeatUsers: 0, averageOrder: 1990 });
+  expect(orders.summary).toMatchObject({ revenue: { CNY: 1990, USD: 0 }, paidOrders: 1, payingUsers: 1, repeatUsers: 0, averageOrder: { CNY: 1990, USD: 0 } });
   expect(orders.orders.map((order) => order.status).sort()).toEqual(["expired", "paid"]);
 
   const stats = await admin.query(api.admin.generationStats, { range: "7d" });
@@ -125,4 +125,18 @@ test("only the admin can gift credits from the dashboard, and a retry adds nothi
   await expect(admin.mutation(api.admin.giftCredits, { ...gift, credits: 501, requestId: "request-3" })).rejects.toThrow("Credits must be");
   await t.run((ctx) => ctx.db.patch(ids.buyer, { deleting: true }));
   await expect(admin.mutation(api.admin.giftCredits, { ...gift, requestId: "request-4" })).rejects.toThrow("USER_NOT_FOUND");
+});
+
+test("dollar and yuan revenue are never added together", async () => {
+  const { t, admin, ids } = await seed(), now = Date.now();
+  await t.run((ctx) => ctx.db.insert("orders", { userId: ids.buyer, provider: "stripe", outTradeNo: "nsCCCCCCCCCCCCCCCCCCCCCC", productId: "usd_starter", amount: 499, currency: "USD", credits: 30, status: "paid", paidAt: now - 100, expiresAt: now + day, createdAt: now - 200 }));
+  const both = { CNY: 1990, USD: 499 };
+  const overview = await admin.query(api.admin.overview, { range: "7d" });
+  expect(overview.totals.revenue).toEqual(both);
+  expect(overview.daily.at(-1)?.revenue).toEqual(both);
+  const orders = await admin.query(api.admin.orders, {});
+  expect(orders.summary).toMatchObject({ revenue: both, averageOrder: both });
+  expect(orders.summary.products.find((row) => row.productId === "usd_starter")).toMatchObject({ currency: "USD", revenue: 499 });
+  const users = await admin.query(api.admin.users, { paginationOpts: { numItems: 10, cursor: null } });
+  expect(users.page.find((row) => row.userId === ids.buyer)?.spent).toEqual(both);
 });

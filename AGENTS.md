@@ -22,7 +22,7 @@ The generated person must retain their identity. The product must connect visual
 
 - Initial image model: GPT Image through the OpenAI API.
 - Gemini and FLUX remain future fallback providers.
-- Payments are deferred; keep the abstraction but do not implement checkout until a provider is selected.
+- Payments: WeChat Pay for CNY packs and Stripe Checkout for USD packs; one-time purchases only, no subscriptions. See `docs/payments-v1-design.md`.
 - Initial languages: English and Chinese.
 - Hosting and services: Vercel, Clerk, Convex, private Cloudflare R2.
 - Do not commit secrets. Server credentials belong only in `.env.local` and hosted environment settings.

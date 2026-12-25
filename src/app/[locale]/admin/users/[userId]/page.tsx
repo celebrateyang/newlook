@@ -4,7 +4,8 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { api } from "../../../../../../convex/_generated/api";
 import type { Id } from "../../../../../../convex/_generated/dataModel";
 import Link from "@/components/localized-link";
-import { adminText, requireAdminConvex, seconds, signImages, when, yuan } from "@/lib/admin/server";
+import { sumMoney } from "../../../../../../shared/credits";
+import { adminText, requireAdminConvex, seconds, signImages, when, money, price } from "@/lib/admin/server";
 import { adminLabels } from "@/lib/admin/labels";
 import { getStarterHairstyle } from "@/lib/hairstyles/catalog";
 import { Panel, Stat, Table } from "@/components/admin/ui";
@@ -22,7 +23,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ user
   const email = clerkUser?.primaryEmailAddress?.emailAddress ?? clerkUser?.emailAddresses[0]?.emailAddress;
   const urls = await signImages([...data.uploads.map((upload) => upload.r2Key), ...data.generations.flatMap((generation) => generation.results.map((result) => result.r2Key))]).catch(() => ({} as Record<string, string>));
   const hairName = (slug: string) => { const style = getStarterHairstyle(slug); return style ? (zh ? style.nameZh : style.name) : slug; };
-  const spent = data.orders.filter((order) => order.status === "paid").reduce((sum, order) => sum + order.amount, 0);
+  const spent = sumMoney(data.orders.filter((order) => order.status === "paid"));
 
   return <>
     <Link href="/admin/users" className="text-sm font-bold text-coral underline">← {tr("全部用户", "All users")}</Link>
@@ -30,7 +31,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ user
     <p className="mt-1 break-all text-xs text-ink/50">{data.user.clerkId} · {tr("注册于", "Joined")} {when(data.user.createdAt)} · {data.user.locale}{data.user.deleting ? ` · ${tr("删除中", "Deleting")}` : ""}</p>
     <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
       <Stat label={tr("剩余次数", "Credits left")} value={data.balance.gift + data.balance.paid} note={tr(`赠送 ${data.balance.gift} · 购买 ${data.balance.paid}${data.balance.paidExpiresAt ? `，${when(data.balance.paidExpiresAt, false)} 到期` : ""}`, `Gift ${data.balance.gift} · Paid ${data.balance.paid}`)} />
-      <Stat label={tr("累计付费", "Spent")} value={yuan(spent)} />
+      <Stat label={tr("累计付费", "Spent")} value={money(spent)} />
       <Stat label={tr("效果图", "Previews")} value={data.generations.filter((generation) => generation.status === "completed").length} note={tr(`失败 ${data.generations.filter((generation) => generation.status === "failed").length}`, `${data.generations.filter((generation) => generation.status === "failed").length} failed`)} />
       <Stat label={tr("来源", "Source")} value={data.acquisition?.source ?? data.acquisition?.referrerHost ?? tr("直接访问", "Direct")} note={[data.acquisition?.medium, data.acquisition?.campaign, data.acquisition?.landingPath].filter(Boolean).join(" · ") || undefined} />
     </div>
@@ -75,7 +76,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ user
 
     <Panel title={tr("订单", "Orders")}>
       <Table empty={tr("没有订单", "No orders")} head={[tr("下单时间", "Created"), tr("次数包", "Pack"), tr("金额", "Amount"), tr("次数", "Credits"), tr("状态", "Status"), tr("支付时间", "Paid"), tr("订单号", "Order no.")]}
-        rows={data.orders.map((order) => [when(order.createdAt), label.product(order.productId), yuan(order.amount), order.credits, <span key="s" className={order.mismatch ? "font-bold text-coral" : ""}>{label.status(order.status)}{order.mismatch ? ` · ${order.mismatch}` : ""}</span>, when(order.paidAt), <code key="o" className="text-xs">{order.outTradeNo}</code>])} />
+        rows={data.orders.map((order) => [when(order.createdAt), label.product(order.productId), price(order.amount, order.currency), order.credits, <span key="s" className={order.mismatch ? "font-bold text-coral" : ""}>{label.status(order.status)}{order.mismatch ? ` · ${order.mismatch}` : ""}</span>, when(order.paidAt), <code key="o" className="text-xs">{order.outTradeNo}</code>])} />
     </Panel>
 
     <Panel title={tr("次数流水（最近 100 笔）", "Credit ledger (latest 100)")} note={tr(`分享：${data.sharing.shares} 个单图评分链接（${data.sharing.shareRatings} 次评分），${data.sharing.polls} 个“帮我选”链接`, `Sharing: ${data.sharing.shares} single-image links (${data.sharing.shareRatings} ratings), ${data.sharing.polls} polls`)}>

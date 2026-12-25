@@ -27,6 +27,9 @@ export const CREDIT_PRODUCTS: readonly CreditProduct[] = [
   { id: "cny_starter", channel: "wechat", currency: "CNY", amount: 990, credits: 12, nameEn: "Starter", nameZh: "尝鲜包" },
   { id: "cny_popular", channel: "wechat", currency: "CNY", amount: 1990, credits: 30, nameEn: "Popular", nameZh: "推荐包", featured: true },
   { id: "cny_season", channel: "wechat", currency: "CNY", amount: 3990, credits: 70, nameEn: "Makeover season", nameZh: "换发季" },
+  { id: "usd_starter", channel: "stripe", currency: "USD", amount: 499, credits: 30, nameEn: "Starter", nameZh: "尝鲜包" },
+  { id: "usd_popular", channel: "stripe", currency: "USD", amount: 999, credits: 70, nameEn: "Popular", nameZh: "推荐包", featured: true },
+  { id: "usd_season", channel: "stripe", currency: "USD", amount: 1999, credits: 160, nameEn: "Makeover season", nameZh: "换发季" },
 ];
 
 export function creditProduct(id: string) {
@@ -34,6 +37,16 @@ export function creditProduct(id: string) {
 }
 
 export const OUT_TRADE_NO_PATTERN = /^ns[A-Za-z0-9]{20,30}$/;
+export const STRIPE_SESSION_PATTERN = /^cs_[A-Za-z0-9_]{10,250}$/;
+
+/** Paid amounts in minor units, kept apart by currency because they cannot be added up. */
+export type Money = Record<CreditProduct["currency"], number>;
+
+export function sumMoney(orders: readonly { amount: number; currency: string }[]): Money {
+  const total: Money = { CNY: 0, USD: 0 };
+  for (const order of orders) if (order.currency === "CNY" || order.currency === "USD") total[order.currency] += order.amount;
+  return total;
+}
 
 export function formatPrice(product: Pick<CreditProduct, "amount" | "currency">) {
   const value = (product.amount / 100).toFixed(2).replace(/\.00$/, "").replace(/(\.\d)0$/, "$1");
