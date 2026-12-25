@@ -27,7 +27,8 @@ export const CREDIT_PRODUCTS: readonly CreditProduct[] = [
   { id: "cny_starter", channel: "wechat", currency: "CNY", amount: 990, credits: 12, nameEn: "Starter", nameZh: "尝鲜包" },
   { id: "cny_popular", channel: "wechat", currency: "CNY", amount: 1990, credits: 30, nameEn: "Popular", nameZh: "推荐包", featured: true },
   { id: "cny_season", channel: "wechat", currency: "CNY", amount: 3990, credits: 70, nameEn: "Makeover season", nameZh: "换发季" },
-  { id: "usd_starter", channel: "stripe", currency: "USD", amount: 499, credits: 30, nameEn: "Starter", nameZh: "尝鲜包" },
+  // TEMPORARY: $1 while the first live payment is tested (2026-12-25). Restore to 499 afterwards.
+  { id: "usd_starter", channel: "stripe", currency: "USD", amount: 100, credits: 30, nameEn: "Starter", nameZh: "尝鲜包" },
   { id: "usd_popular", channel: "stripe", currency: "USD", amount: 999, credits: 70, nameEn: "Popular", nameZh: "推荐包", featured: true },
   { id: "usd_season", channel: "stripe", currency: "USD", amount: 1999, credits: 160, nameEn: "Makeover season", nameZh: "换发季" },
 ];

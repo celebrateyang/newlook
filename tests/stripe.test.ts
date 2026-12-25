@@ -4,6 +4,7 @@ import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
+import { creditProduct } from "../shared/credits";
 import { GET as getOrder } from "../src/app/api/payments/orders/[outTradeNo]/route";
 import { POST as postCheckout } from "../src/app/api/payments/stripe/checkout/route";
 import { POST as postWebhook } from "../src/app/api/payments/stripe/webhook/route";
@@ -111,7 +112,7 @@ test("a late webhook is covered by looking the session up", async () => {
 test("Convex keeps the channels apart and lets only the buyer attach a session", async () => {
   const t = convexTest(schema, modules), owner = t.withIdentity({ subject: "owner" }), other = t.withIdentity({ subject: "other" });
   await expect(owner.mutation(api.payments.createOrder, { productId: "cny_starter", outTradeNo: TRADE_NO, provider: "stripe" })).rejects.toThrow("INVALID_PRODUCT");
-  expect(await owner.mutation(api.payments.createOrder, { productId: "usd_starter", outTradeNo: TRADE_NO, provider: "stripe" })).toMatchObject({ amount: 499, currency: "USD", credits: 30 });
+  expect(await owner.mutation(api.payments.createOrder, { productId: "usd_starter", outTradeNo: TRADE_NO, provider: "stripe" })).toMatchObject({ amount: creditProduct("usd_starter")!.amount, currency: "USD", credits: 30 });
   await expect(other.mutation(api.payments.attachStripeSession, { outTradeNo: TRADE_NO, sessionId: SESSION_ID })).rejects.toThrow("Order not found");
   await expect(owner.mutation(api.payments.attachStripeSession, { outTradeNo: TRADE_NO, sessionId: "bad" })).rejects.toThrow("Order not found");
   await owner.mutation(api.payments.attachStripeSession, { outTradeNo: TRADE_NO, sessionId: SESSION_ID });
