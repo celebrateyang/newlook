@@ -30,7 +30,7 @@ export async function adminText() {
 
 export type Range = "today" | "7d" | "30d";
 export function readRange(value: string | string[] | undefined): Range {
-  return value === "today" || value === "30d" ? value : "7d";
+  return value === "7d" || value === "30d" ? value : "today";
 }
 
 export function price(amount: number, currency: string) {
