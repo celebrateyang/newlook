@@ -11,6 +11,9 @@ function filePart(input: ImageEditParams["sourceImage"]) {
   return new Blob([Buffer.from(input.bytes)], { type: input.mimeType });
 }
 
+/** Used for every user preview. Medium costs less than half of high; see "Medium-quality previews" in docs/current-status.md. */
+export const PREVIEW_IMAGE_QUALITY = "medium";
+
 export class OpenAIImageEditProvider implements ImageEditProvider {
   readonly name = "openai" as const;
 
@@ -27,7 +30,7 @@ export class OpenAIImageEditProvider implements ImageEditProvider {
     if (params.referenceImage) form.append("image[]", filePart(params.referenceImage), params.referenceImage.filename);
     form.append("n", String(Math.min(Math.max(params.count, 1), 4)));
     form.append("size", "auto");
-    form.append("quality", "high");
+    form.append("quality", PREVIEW_IMAGE_QUALITY);
     if (this.model === "gpt-image-1") form.append("input_fidelity", "high");
     form.append("output_format", "webp");
 

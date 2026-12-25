@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-25
 
+## Medium-quality previews — 2026-12-25
+
+- Every user preview (hairstyle, makeup, combined, reference and side view) now uses `quality: medium` instead of `high`, set once in `src/lib/ai/providers/openai.ts`. The model is still `gpt-image-2.5-sunburst`.
+- Two real calls on one 1024×1536 test selfie cost US$0.0246 (Korean dewy glow makeup) and US$0.0244 (French bob), about ¥0.17 each, and took 19 and 21 seconds. High would be about US$0.055 at the documented token counts. Previews with two input images, such as reference transfer, cost more.
+- The user reviewed both images and approved the change. Identity held in both; skin came out slightly smoother, more so with makeup.
+- Not tested at medium: men's styles, curls, reference transfer, side views and combined looks. There was no side-by-side with a high-quality result. Watch the "face changed" and "hair unrealistic" feedback in the admin after release.
+- GPT-Image-2.6 (released 2026-11-04) has the same token prices, but its medium uses 1,449 output tokens at 1024×1024 against 439 for 2.5, so it was not adopted.
+- The admin's US$0.058 fallback stays for calls without a recorded cost, which are mostly older high-quality ones.
+
 ## Stripe card payments — 2026-12-25
 
 - Buyers outside China can pay by card in USD: $4.99 for 30 credits, $9.99 for 70, $19.99 for 160. It uses Stripe's hosted Checkout and the existing order and credit grant logic. Design: `docs/payments-v1-design.md`, section 6.
@@ -148,7 +157,7 @@ Last updated: 2026-12-25
 - Convex: `creditBalances`, ledger `creditTransactions`, `orders` (both reserved tables were empty in production before the schema change), `generations.creditEntryId`, `generationQuotas.analysisUsed`. Account deletion removes balances and ledger, deletes unpaid orders and keeps paid orders without the user link.
 - WeChat Pay API v3 Native QR, ported from the freesavevideo integration: `/api/payments/wechat/native`, `/api/payments/wechat/notify`, `/api/payments/orders/[outTradeNo]?sync=1`. Credits are granted only by `payments.fulfill`, which requires an HMAC from the server (`SHARING_SIGNING_SECRET`) and is idempotent per order; amount or currency mismatches are recorded and not granted. Packs: ¥9.9/12, ¥19.9/30, ¥39.9/70; purchased credits last 365 days from the latest purchase.
 - Pricing page, quota notice, SEO copy, FAQ, Terms §8 and both privacy policies updated. `pnpm verify` passed (170 tests). The pricing page was checked locally without WeChat credentials (shows "coming soon").
-- Not yet verified: a real WeChat Pay order, scan, notification and order-query fallback. Needs the `WECHATPAY_*` variables in Vercel and the notify URL allowed for the merchant. Preview quality is still `high`; the daily free generation assumes medium previews after a quality comparison. Stripe, JSAPI (in-WeChat browser) and H5 payments are not implemented.
+- Not yet verified: a real WeChat Pay order, scan, notification and order-query fallback. Needs the `WECHATPAY_*` variables in Vercel and the notify URL allowed for the merchant. Preview quality was still `high` at this point (medium since 2026-12-25). Stripe, JSAPI (in-WeChat browser) and H5 payments are not implemented.
 
 ## First-touch acquisition — 2026-12-09
 
